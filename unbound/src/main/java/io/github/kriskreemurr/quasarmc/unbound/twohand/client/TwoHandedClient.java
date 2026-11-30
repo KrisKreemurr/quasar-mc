@@ -37,7 +37,7 @@ public final class TwoHandedClient {
     // Lethal Company style hip carry (user, 2026-11-30): 0.75 of a block (12 px) low on the main-hand side, in front
     // of the hip; only a corner of your own view when you look down (first-person body mods), face stays visible.
     // X is toward the main-hand side (mirrored for left-handed).
-    static final float TP_BLOCK_X = 5f / 16f, TP_BLOCK_Y = 10f / 16f, TP_BLOCK_Z = -7f / 16f;
+    static final float TP_BLOCK_X = 5f / 16f, TP_BLOCK_Y = 10f / 16f, TP_BLOCK_Z = -8f / 16f; // back face flush with the chest (z -2), was 1 px inside
     static final float TP_BLOCK_SCALE = 0.75f;
 
     public static float fpY() { return FP_Y; }
