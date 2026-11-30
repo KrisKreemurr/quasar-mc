@@ -29,6 +29,8 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 public final class QuasarHotbar {
     private static final Identifier HOTBAR = Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/hotbar");
     private static final Identifier SELECTION = Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/hotbar_selection");
+    /** user's red X (24x24, same size as a slot) drawn over the offhand slot while it's disabled */
+    private static final Identifier OFFHAND_X = Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/offhand_disabled");
 
     static final int SLOT = 24, PITCH = 25, WIDTH = 224, HEIGHT = 24;
     /** Space between the hotbar and the bottom of the screen. */
@@ -139,10 +141,11 @@ public final class QuasarHotbar {
             slot(g, dt, player, player.getInventory().getItem(i), x + i * PITCH + 4, y + 4, seed++);
         }
         slot(g, dt, player, offhand, offX + 4, y + 4, seed);
-        // two-handed block in the main hand: the offhand is disabled, so its slot greys out (over the item)
+        // two-handed block in the main hand: the offhand is disabled, so its slot greys out and gets the red X (over the item)
         if (io.github.kriskreemurr.quasarmc.unbound.twohand.TwoHanded.blocksOffhand(player)) {
             g.nextStratum();
             g.fill(offX + 2, y + 2, offX + SLOT - 2, y + SLOT - 2, OFFHAND_DISABLED);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, OFFHAND_X, offX, y, SLOT, SLOT);
         }
     }
 
