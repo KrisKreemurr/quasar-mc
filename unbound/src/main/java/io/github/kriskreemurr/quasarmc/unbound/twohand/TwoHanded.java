@@ -52,7 +52,6 @@ public final class TwoHanded {
         NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.RightClickItem.class, e -> deny(e, e.getEntity(), e.getHand()));
         NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.RightClickBlock.class, e -> deny(e, e.getEntity(), e.getHand()));
         NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.EntityInteract.class, e -> deny(e, e.getEntity(), e.getHand()));
-        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.EntityInteractSpecific.class, e -> deny(e, e.getEntity(), e.getHand()));
         NeoForge.EVENT_BUS.addListener(PlayerTickEvent.Post.class, e -> tick(e.getEntity()));
     }
 
