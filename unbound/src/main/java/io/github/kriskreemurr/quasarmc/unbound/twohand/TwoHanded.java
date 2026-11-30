@@ -9,6 +9,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -20,6 +21,7 @@ import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
+import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
@@ -31,7 +33,9 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
  *
  * <p>Which items: anything that places a full-cube block, plus the {@code quasarmc_unbound:two_handed} item tag, minus
  * {@code quasarmc_unbound:one_handed}. Creative and spectator are exempt. A two-handed block in the offhand can't be
- * placed from there (hold it in your main hand). Runs on both sides so client and server agree.
+ * be put in the offhand at all (swap key, inventory slot, shift-click); one that gets there anyway (creative ->
+ * survival, commands, pickups stacking onto it) is moved back into the inventory, or dropped if it's full.
+ * Runs on both sides so client and server agree.
  */
 public final class TwoHanded {
     private TwoHanded() {}
@@ -53,6 +57,9 @@ public final class TwoHanded {
         NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.RightClickBlock.class, e -> deny(e, e.getEntity(), e.getHand()));
         NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.EntityInteract.class, e -> deny(e, e.getEntity(), e.getHand()));
         NeoForge.EVENT_BUS.addListener(PlayerTickEvent.Post.class, e -> tick(e.getEntity()));
+        NeoForge.EVENT_BUS.addListener(LivingSwapItemsEvent.Hands.class, e -> {
+            if (e.getEntity() instanceof Player p && appliesTo(p) && twoHanded(e.getItemSwappedToOffHand())) e.setCanceled(true);
+        });
     }
 
     /** this item takes both hands (ignores who holds it) */
@@ -102,6 +109,12 @@ public final class TwoHanded {
     private static void tick(Player player) {
         if (player.isUsingItem() && player.getUsedItemHand() == InteractionHand.OFF_HAND && blocksOffhand(player)) {
             player.stopUsingItem();
+        }
+        // safety net (server): a two-handed block in the offhand goes back into the inventory, or on the ground
+        if (!player.level().isClientSide() && appliesTo(player) && twoHanded(player.getOffhandItem())) {
+            ItemStack stack = player.getOffhandItem().copy();
+            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            if (!player.getInventory().add(stack) && !stack.isEmpty()) player.drop(stack, false, Prediction.SERVER_ONLY);
         }
     }
 }

@@ -9,7 +9,8 @@
     "GrindstoneNoGoldRepairMixin",
     "RepairItemRecipeNoGoldMixin",
     "NoGoldMendingMixin",
-    "WaterloggedLanternMixin"
+    "WaterloggedLanternMixin",
+    "TwoHandOffhandSlotMixin"
   ],
   "injectors": {
     "defaultRequire": 1
