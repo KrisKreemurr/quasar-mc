@@ -14,9 +14,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Make Minecraft artifacts
         run: chmod +x gradlew && ./gradlew :core:createMinecraftArtifacts
-      - name: List
-        run: find . ~/.gradle -name "*sources*.jar" -path "*moddev*" 2>/dev/null; find . -path "*moddev/artifacts*" | head
+      - name: Decompile
+        run: |
+          curl -sSL -o vf.jar https://repo1.maven.org/maven2/org/vineflower/vineflower/1.11.1/vineflower-1.11.1.jar
+          mkdir -p src
+          java -Xmx6G -jar vf.jar -dgs=1 -log=WARN core/build/moddev/artifacts/minecraft-patched-26.3.0.115.jar src/
+          ls -la src
       - uses: actions/upload-artifact@v4
         with:
           name: mc-sources
-          path: core/build/moddev/artifacts/*sources*.jar
+          path: src/
