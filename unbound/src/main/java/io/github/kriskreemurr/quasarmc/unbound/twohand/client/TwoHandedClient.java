@@ -34,10 +34,10 @@ public final class TwoHandedClient {
     static final float FP_BLOCK_SCALE = 0.5f, FP_BLOCK_YAW = 25f;
 
     // ---- third person (model space, pixels / 16: y down, -z forward, relative to the body) ----
-    // 0.75 of a block (12 px; user picked it over full size, which swallowed the whole body): top just under the
-    // chin (y 1), back face 3 px in front of the chest. This is also what you see of yourself with a first-person
-    // body mod when you look down.
-    static final float TP_BLOCK_Y = 7f / 16f, TP_BLOCK_Z = -9f / 16f;
+    // Lethal Company style hip carry (user, 2026-11-30): 0.75 of a block (12 px) low on the main-hand side, in front
+    // of the hip; only a corner of your own view when you look down (first-person body mods), face stays visible.
+    // X is toward the main-hand side (mirrored for left-handed).
+    static final float TP_BLOCK_X = 5f / 16f, TP_BLOCK_Y = 10f / 16f, TP_BLOCK_Z = -7f / 16f;
     static final float TP_BLOCK_SCALE = 0.75f;
 
     public static float fpY() { return FP_Y; }
@@ -102,7 +102,8 @@ public final class TwoHandedClient {
         ps.pushPose();
         model.root().translateAndRotate(ps);
         model.body.translateAndRotate(ps);
-        ps.translate(0f, TP_BLOCK_Y, TP_BLOCK_Z);
+        // model space: the right arm is on -x
+        ps.translate(state.mainArm == HumanoidArm.RIGHT ? -TP_BLOCK_X : TP_BLOCK_X, TP_BLOCK_Y, TP_BLOCK_Z);
         // model space is upside down and mirrored; flip back so the block sits the right way up
         ps.scale(-TP_BLOCK_SCALE, -TP_BLOCK_SCALE, TP_BLOCK_SCALE);
         block.submit(ps, out, light, OverlayTexture.NO_OVERLAY, state.outlineColor);
