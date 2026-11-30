@@ -17,6 +17,15 @@
         "class": "io/github/kriskreemurr/quasarmc/unbound/boomerang/client/BoomerangArmPose",
         "field": "GLIDE"
       }
+    },
+    {
+      "enum": "net/minecraft/client/model/HumanoidModel$ArmPose",
+      "name": "QUASARMC_UNBOUND_TWO_HAND_BLOCK",
+      "constructor": "(ZZLnet/neoforged/neoforge/client/IArmPoseTransformer;)V",
+      "parameters": {
+        "class": "io/github/kriskreemurr/quasarmc/unbound/twohand/client/TwoHandArmPose",
+        "field": "HOLD"
+      }
     }
   ]
 }

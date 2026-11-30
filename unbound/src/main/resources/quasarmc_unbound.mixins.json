@@ -16,6 +16,10 @@
   },
   "client": [
     "client.HudIconSpacingMixin",
-    "client.HudSurvivalInCreativeMixin"
+    "client.HudSurvivalInCreativeMixin",
+    "client.TwoHandFirstPersonStateMixin",
+    "client.TwoHandFirstPersonRendererMixin",
+    "client.TwoHandAvatarStateMixin",
+    "client.TwoHandItemLayerMixin"
   ]
 }

@@ -58,7 +58,7 @@ public final class LightColors {
     public static float[] of(Entity entity) {
         if (entity.isOnFire()) return of(Blocks.FIRE);
         if (entity instanceof LivingEntity living) {
-            ItemStack main = living.getMainHandItem(), off = living.getOffhandItem();
+            ItemStack main = living.getMainHandItem(), off = io.github.kriskreemurr.quasarmc.core.hands.HeldItems.offhand(living);
             ItemStack brighter = io.github.kriskreemurr.quasarmc.core.light.DynamicLightSources.luminance(main)
                     >= io.github.kriskreemurr.quasarmc.core.light.DynamicLightSources.luminance(off) ? main : off;
             return of(brighter);

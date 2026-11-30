@@ -32,7 +32,7 @@ public final class DynamicLightSources {
         if (entity instanceof LivingEntity living) {
             boolean wet = submerged(entity);
             lum = Math.max(lum, luminance(living.getMainHandItem(), wet));
-            lum = Math.max(lum, luminance(living.getOffhandItem(), wet));
+            lum = Math.max(lum, luminance(io.github.kriskreemurr.quasarmc.core.hands.HeldItems.offhand(living), wet));
         } else if (entity instanceof ItemEntity item) {
             lum = Math.max(lum, luminance(item.getItem(), submerged(entity)));
         }

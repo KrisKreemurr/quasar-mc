@@ -139,7 +139,15 @@ public final class QuasarHotbar {
             slot(g, dt, player, player.getInventory().getItem(i), x + i * PITCH + 4, y + 4, seed++);
         }
         slot(g, dt, player, offhand, offX + 4, y + 4, seed);
+        // two-handed block in the main hand: the offhand is disabled, so its slot greys out (over the item)
+        if (io.github.kriskreemurr.quasarmc.unbound.twohand.TwoHanded.blocksOffhand(player)) {
+            g.nextStratum();
+            g.fill(offX + 2, y + 2, offX + SLOT - 2, y + SLOT - 2, OFFHAND_DISABLED);
+        }
     }
+
+    /** dark see-through cover on the disabled offhand slot */
+    private static final int OFFHAND_DISABLED = 0xA0101010;
 
     private static Method vanillaSlot;
     private static boolean vanillaSlotFailed;
