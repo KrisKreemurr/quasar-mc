@@ -15,8 +15,11 @@ import net.neoforged.neoforge.client.IArmPoseTransformer;
  * negative turns it toward the body's centre, for the left arm positive does.
  */
 public final class TwoHandArmPose {
-    /** main arm: down and out, hand on the block's outer side */
-    static final float MAIN_X = -0.9f, MAIN_Y = 0.8f;
+    /**
+     * main arm: down and out, hand on the block's outer side. MAIN_Z tilts it away from the body (right arm: positive
+     * = outward, like vanilla's idle arm sway) so it hugs the outside instead of clipping in (user, 2026-11-30).
+     */
+    static final float MAIN_X = -0.9f, MAIN_Y = 1.0f, MAIN_Z = 0.3f;
     /** other arm: across the body, hand on the block's top front */
     static final float OFF_X = -1.27f, OFF_Y = 0.68f;
 
@@ -29,7 +32,7 @@ public final class TwoHandArmPose {
             var off = right ? model.leftArm : model.rightArm;
             main.xRot = MAIN_X;
             main.yRot = MAIN_Y * m;
-            main.zRot = 0f;
+            main.zRot = MAIN_Z * m;
             off.xRot = OFF_X;
             off.yRot = OFF_Y * m;
             off.zRot = 0f;
