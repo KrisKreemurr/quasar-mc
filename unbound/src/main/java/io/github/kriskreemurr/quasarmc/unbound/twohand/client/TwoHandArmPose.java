@@ -13,10 +13,10 @@ public final class TwoHandArmPose {
     /** arms forward, radians (about 63 degrees up from hanging) */
     static final float FORWARD = -1.1f;
     /**
-     * arms turned toward the block, radians. Negative = spread outward: the full-size block is shoulder-wide, so the
-     * hands go around it and grip its sides (about 26 degrees out puts them just outside its 8 px half-width).
+     * arms turned toward the block, radians. Negative = spread outward: the block is nearly shoulder-wide, so the
+     * hands go around it and grip its sides (about 13 degrees out puts them just outside its 6 px half-width at 0.75).
      */
-    static final float INWARD = -0.45f;
+    static final float INWARD = -0.23f;
 
     public static final EnumProxy<HumanoidModel.ArmPose> HOLD = new EnumProxy<>(HumanoidModel.ArmPose.class,
         true, true, (IArmPoseTransformer) (model, state, arm) -> {
