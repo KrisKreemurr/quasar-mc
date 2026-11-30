@@ -34,8 +34,11 @@ public final class TwoHandedClient {
     static final float FP_BLOCK_SCALE = 0.5f, FP_BLOCK_YAW = 25f;
 
     // ---- third person (model space, pixels / 16: y down, -z forward, relative to the body) ----
-    static final float TP_BLOCK_Y = 7f / 16f, TP_BLOCK_Z = -7f / 16f;
-    static final float TP_BLOCK_SCALE = 0.5f;
+    // Full size (1 block = 16 px, exactly shoulder-wide): top at chin height (y 0), bottom at the hips (y 16),
+    // back face 3 px in front of the chest so it doesn't cut into the head. This is also what you see of yourself
+    // with a first-person body mod when you look down.
+    static final float TP_BLOCK_Y = 8f / 16f, TP_BLOCK_Z = -11f / 16f;
+    static final float TP_BLOCK_SCALE = 1.0f;
 
     public static float fpY() { return FP_Y; }
     public static float fpZ() { return FP_Z; }

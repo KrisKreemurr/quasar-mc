@@ -10,10 +10,13 @@ import net.neoforged.neoforge.client.IArmPoseTransformer;
  * enum extension (META-INF/enumextensions.json). Client only.
  */
 public final class TwoHandArmPose {
-    /** arms forward, radians (about 54 degrees down from straight ahead) */
-    static final float FORWARD = -0.95f;
-    /** arms turned in toward the block, radians */
-    static final float INWARD = 0.2f;
+    /** arms forward, radians (about 63 degrees up from hanging) */
+    static final float FORWARD = -1.1f;
+    /**
+     * arms turned toward the block, radians. Negative = spread outward: the full-size block is shoulder-wide, so the
+     * hands go around it and grip its sides (about 26 degrees out puts them just outside its 8 px half-width).
+     */
+    static final float INWARD = -0.45f;
 
     public static final EnumProxy<HumanoidModel.ArmPose> HOLD = new EnumProxy<>(HumanoidModel.ArmPose.class,
         true, true, (IArmPoseTransformer) (model, state, arm) -> {
