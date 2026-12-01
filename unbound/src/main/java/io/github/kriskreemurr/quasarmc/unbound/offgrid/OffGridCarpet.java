@@ -21,11 +21,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * An off-grid carpet: a carpet lying at any pixel position and any angle, not tied to the block grid. A light object
- * (no physics, no ticking work except a support check once a second). Punch it to break it like a block (drops the
- * carpet). Pops off if what it lies on is removed. Position = centre of its bottom face.
- *
- * <p>{@link #ghost} marks the client-only preview copy (never on the server, not clickable, outlined).
+ * The v1 off-grid carpet entity. Off-grid carpets are now pieces stored in their chunk ({@link OffGridPiece}); this
+ * entity remains for two jobs: old saves (each one converts itself into a piece) and the client-only placement
+ * preview ({@link #ghost}: never on the server, not clickable, outlined). Position = centre of its bottom face.
  */
 public class OffGridCarpet extends Entity {
     static final EntityDataAccessor<BlockState> BLOCK = SynchedEntityData.defineId(OffGridCarpet.class, EntityDataSerializers.BLOCK_STATE);
@@ -70,23 +68,15 @@ public class OffGridCarpet extends Entity {
         return new AABB(p.x - half, p.y, p.z - half, p.x + half, p.y + OffGrid.HEIGHT, p.z + half);
     }
 
-    @Override
-    public void onAddedToLevel() {
-        super.onAddedToLevel();
-        if (!this.ghost) OffGrid.loaded(this.level(), 1);
-    }
-
-    @Override
-    public void onRemovedFromLevel() {
-        super.onRemovedFromLevel();
-        if (!this.ghost) OffGrid.loaded(this.level(), -1);
-    }
-
+    /**
+     * v1 carpets were entities; now pieces live in the chunk. An old carpet entity turns itself into a piece the first
+     * time it ticks on the server (kept as placed, no rule checks), then goes away.
+     */
     @Override
     public void tick() {
-        // no physics; once a second the server checks it still has something under it
-        if (this.ghost || !(this.level() instanceof ServerLevel sl) || (this.tickCount + this.getId()) % 20 != 0) return;
-        if (!OffGrid.supported(sl, this.getX(), this.getY(), this.getZ(), this.yaw())) breakOff(sl, null);
+        if (this.ghost || !(this.level() instanceof ServerLevel sl) || this.isRemoved()) return;
+        OffGrid.add(sl, new OffGridPiece(carpet(), this.getX(), this.getY(), this.getZ(), yaw()));
+        this.discard();
     }
 
     /** broken: particles + sound like the block, drops the carpet (not for a creative player) */

@@ -5,6 +5,9 @@ import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGrid;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridCarpet;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridPlacePayload;
+import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridBreakPayload;
+import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridChunkData;
+import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridPiece;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -28,7 +31,8 @@ import net.neoforged.neoforge.common.NeoForge;
 /**
  * Off-grid placement controls (client): X toggles off-grid mode, left/right arrows turn the carpet, Z cycles the turn
  * step (1, 5, 15 degrees), C copies the angle of the carpet you aim at, hold Alt to stop lining up with neighbours. While on and holding a carpet, a preview copy follows your aim (green = fits, red = not),
- * and right-click places it off-grid instead of on the grid.
+ * and right-click places it off-grid instead of on the grid. Punching a piece breaks it. Placed pieces are baked into
+ * the chunk mesh ({@link OffGridMesher}).
  */
 public final class OffGridClient {
     private OffGridClient() {}
@@ -78,6 +82,9 @@ public final class OffGridClient {
             e -> e.registerEntityRenderer(OffGrid.CARPET.get(), OffGridCarpetRenderer::new));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick());
         NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, OffGridClient::onUse);
+        NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, OffGridClient::onAttack);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.AddSectionGeometryEvent.class, OffGridMesher::onSectionRebuild);
+        OffGrid.clientHook = OffGridClient::chunkChanged;
     }
 
     private static void say(Minecraft mc, String text) {
@@ -101,7 +108,8 @@ public final class OffGridClient {
             say(mc, "Turn step: " + STEPS[step] + "°");
         }
         while (COPY.consumeClick()) {
-            if (mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult eh && eh.getEntity() instanceof OffGridCarpet c) {
+            OffGridPiece c = aimedPiece(mc);
+            if (c != null) {
                 yaw = c.yaw();
                 say(mc, "Copied angle: " + Math.round(yaw * 10f) / 10f + "°");
             } else if (on) {
@@ -138,14 +146,14 @@ public final class OffGridClient {
         gy = bhr.getLocation().y;
         gyaw = yaw;
         snapped = false;
-        OffGridCarpet near = FREE.isDown() ? null : nearest(mc.level, hx, gy, hz);
+        OffGridPiece near = FREE.isDown() ? null : nearest(mc.level, hx, gy, hz);
         if (near != null) {
             double[] a = OffGrid.axes(near.yaw());
-            double dx = hx - near.getX(), dz = hz - near.getZ();
+            double dx = hx - near.x(), dz = hz - near.z();
             double lu = magnet(OffGrid.snap(dx * a[0] + dz * a[1]));
             double lv = magnet(OffGrid.snap(dx * a[2] + dz * a[3]));
-            gx = near.getX() + lu * a[0] + lv * a[2];
-            gz = near.getZ() + lu * a[1] + lv * a[3];
+            gx = near.x() + lu * a[0] + lv * a[2];
+            gz = near.z() + lu * a[1] + lv * a[3];
             gyaw = near.yaw();
             snapped = true;
             return true;
@@ -161,19 +169,54 @@ public final class OffGridClient {
         return Math.abs(v - r) < MAGNET ? r : v;
     }
 
-    private static OffGridCarpet nearest(ClientLevel level, double x, double y, double z) {
-        var box = new net.minecraft.world.phys.AABB(x - SNAP_SEARCH, y - 0.1, z - SNAP_SEARCH, x + SNAP_SEARCH, y + 0.1, z + SNAP_SEARCH);
-        OffGridCarpet best = null;
-        double bestD = SNAP_SEARCH * SNAP_SEARCH;
-        for (OffGridCarpet c : level.getEntitiesOfClass(OffGridCarpet.class, box, c -> !c.ghost && !c.isRemoved())) {
-            if (Math.abs(c.getY() - y) > 0.01) continue;
-            double d = (c.getX() - x) * (c.getX() - x) + (c.getZ() - z) * (c.getZ() - z);
-            if (d < bestD) {
-                bestD = d;
-                best = c;
+    private static OffGridPiece nearest(ClientLevel level, double x, double y, double z) {
+        OffGridPiece[] best = {null};
+        double[] bestD = {SNAP_SEARCH * SNAP_SEARCH};
+        OffGrid.forPieces(level, x - SNAP_SEARCH, z - SNAP_SEARCH, x + SNAP_SEARCH, z + SNAP_SEARCH, c -> {
+            if (Math.abs(c.y() - y) > 0.01) return;
+            double d = (c.x() - x) * (c.x() - x) + (c.z() - z) * (c.z() - z);
+            if (d < bestD[0]) {
+                bestD[0] = d;
+                best[0] = c;
             }
+        });
+        return best[0];
+    }
+
+    /** the off-grid piece under your crosshair (nearer than the block or entity you aim at), or null */
+    static OffGridPiece aimedPiece(Minecraft mc) {
+        if (mc.player == null || mc.level == null) return null;
+        var eye = mc.player.getEyePosition();
+        var look = mc.player.getViewVector(1f);
+        double max = mc.player.blockInteractionRange();
+        if (mc.hitResult != null && mc.hitResult.getType() != HitResult.Type.MISS) {
+            max = Math.min(max, eye.distanceTo(mc.hitResult.getLocation()) + 1e-3);
         }
-        return best;
+        return OffGrid.pick(mc.level, eye, look, max);
+    }
+
+    /** punching: an off-grid piece in front of whatever else you aim at breaks (one hit, like a carpet block) */
+    private static void onAttack(InputEvent.InteractionKeyMappingTriggered e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!e.isAttack() || mc.player == null || mc.player.isSpectator()) return;
+        OffGridPiece p = aimedPiece(mc);
+        if (p == null) return;
+        ClientPacketDistributor.sendToServer(new OffGridBreakPayload(p.x(), p.y(), p.z()));
+        e.setSwingHand(true);
+        e.setCanceled(true);
+    }
+
+    /** a chunk's pieces arrived or changed: re-mesh the sections they're in (before and after) */
+    private static void chunkChanged(net.minecraft.world.level.chunk.LevelChunk chunk, OffGridChunkData before, OffGridChunkData after) {
+        Minecraft mc = Minecraft.getInstance();
+        java.util.Set<Long> sections = new java.util.HashSet<>();
+        if (before != null) for (OffGridPiece p : before.pieces()) sections.add(net.minecraft.core.SectionPos.asLong(p.cell()));
+        for (OffGridPiece p : after.pieces()) sections.add(net.minecraft.core.SectionPos.asLong(p.cell()));
+        mc.execute(() -> {
+            for (long key : sections) {
+                mc.levelExtractor.setSectionDirty(net.minecraft.core.SectionPos.x(key), net.minecraft.core.SectionPos.y(key), net.minecraft.core.SectionPos.z(key));
+            }
+        });
     }
 
     private static void updateGhost(Minecraft mc) {
