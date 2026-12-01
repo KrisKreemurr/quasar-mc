@@ -103,6 +103,12 @@ public final class F3Snapshot {
             if (status == DebugScreenEntryStatus.NEVER) continue;
             DebugScreenEntry entry = e.getValue();
             if (!entry.isAllowed(reduced)) continue;
+            // vanilla only times the GPU while this F3 line is on screen; with F3 closed it would print a fake 0%
+            if (e.getKey().equals(DebugScreenEntries.GPU_UTILIZATION)
+                    && !mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.GPU_UTILIZATION)) {
+                lines.add("GPU: (only measured while F3 is open)");
+                continue;
+            }
             try {
                 entry.display(displayer, level, clientChunk, serverChunk);
             } catch (Throwable t) {
