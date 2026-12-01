@@ -135,6 +135,62 @@ public final class OffGrid {
         return null;
     }
 
+    // ---- collision: walk on them like a vanilla carpet ----
+
+    /** off-grid carpets loaded per level (so collision costs nothing in a world without any) */
+    private static final java.util.Map<Level, int[]> LOADED =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    static void loaded(Level level, int delta) {
+        synchronized (LOADED) {
+            int[] n = LOADED.computeIfAbsent(level, l -> new int[1]);
+            n[0] = Math.max(0, n[0] + delta);
+        }
+    }
+
+    private static boolean anyLoaded(Level level) {
+        int[] n = LOADED.get(level);
+        return n != null && n[0] > 0;
+    }
+
+    /**
+     * Vanilla's rule: a carpet holds you up as soon as any part of your hitbox is over it. For each off-grid carpet in
+     * the area being checked, one quick overlap test between the area (grid-aligned) and the carpet's real turned
+     * square; if they overlap, one 1-pixel box (the area over the carpet's box), else nothing. Called for every
+     * entity's movement (Entity collide / collectAllColliders), added to the entity colliders.
+     */
+    public static java.util.List<VoxelShape> withCarpets(java.util.List<VoxelShape> base, net.minecraft.world.entity.Entity source,
+            Level level, AABB area) {
+        if (source instanceof OffGridCarpet || !anyLoaded(level) || area.getSize() < 1e-7) return base;
+        java.util.List<OffGridCarpet> near = level.getEntitiesOfClass(OffGridCarpet.class, area.inflate(1e-7), c -> !c.ghost);
+        if (near.isEmpty()) return base;
+        java.util.List<VoxelShape> out = null;
+        double cx = (area.minX + area.maxX) / 2, cz = (area.minZ + area.maxZ) / 2;
+        double hx = (area.maxX - area.minX) / 2, hz = (area.maxZ - area.minZ) / 2;
+        for (OffGridCarpet c : near) {
+            if (!overlapRect(c.getX(), c.getZ(), c.yaw(), cx, cz, hx, hz)) continue;
+            AABB box = c.getBoundingBox();
+            double x0 = Math.max(box.minX, area.minX), x1 = Math.min(box.maxX, area.maxX);
+            double z0 = Math.max(box.minZ, area.minZ), z1 = Math.min(box.maxZ, area.maxZ);
+            if (x1 - x0 < 1e-7 || z1 - z0 < 1e-7) continue;
+            if (out == null) out = new java.util.ArrayList<>(base);
+            out.add(net.minecraft.world.phys.shapes.Shapes.box(x0, c.getY(), z0, x1, c.getY() + HEIGHT, z1));
+        }
+        return out == null ? base : out;
+    }
+
+    /** the carpet's turned square overlaps a grid-aligned rectangle (centre, half sizes) */
+    static boolean overlapRect(double ax, double az, double ayaw, double bx, double bz, double bhx, double bhz) {
+        double[] a = axes(ayaw);
+        double dx = bx - ax, dz = bz - az;
+        // the rectangle's axes (x, z), then the carpet's two
+        if (Math.abs(dx) >= bhx + HALF * (Math.abs(a[0]) + Math.abs(a[2]))) return false;
+        if (Math.abs(dz) >= bhz + HALF * (Math.abs(a[1]) + Math.abs(a[3]))) return false;
+        if (Math.abs(dx * a[0] + dz * a[1]) >= HALF + bhx * Math.abs(a[0]) + bhz * Math.abs(a[1])) return false;
+        if (Math.abs(dx * a[2] + dz * a[3]) >= HALF + bhx * Math.abs(a[2]) + bhz * Math.abs(a[3])) return false;
+        return true;
+    }
+
     /** server: the player asked to place the carpet in their main hand here */
     static void place(ServerPlayer player, OffGridPlacePayload p) {
         ItemStack stack = player.getMainHandItem();

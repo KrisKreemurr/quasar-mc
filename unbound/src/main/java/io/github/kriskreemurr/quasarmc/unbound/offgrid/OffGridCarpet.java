@@ -71,6 +71,18 @@ public class OffGridCarpet extends Entity {
     }
 
     @Override
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
+        if (!this.ghost) OffGrid.loaded(this.level(), 1);
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        if (!this.ghost) OffGrid.loaded(this.level(), -1);
+    }
+
+    @Override
     public void tick() {
         // no physics; once a second the server checks it still has something under it
         if (this.ghost || !(this.level() instanceof ServerLevel sl) || (this.tickCount + this.getId()) % 20 != 0) return;

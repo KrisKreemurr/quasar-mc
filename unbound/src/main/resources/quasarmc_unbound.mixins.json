@@ -10,7 +10,8 @@
     "RepairItemRecipeNoGoldMixin",
     "NoGoldMendingMixin",
     "WaterloggedLanternMixin",
-    "TwoHandOffhandSlotMixin"
+    "TwoHandOffhandSlotMixin",
+    "OffGridCarpetCollisionMixin"
   ],
   "injectors": {
     "defaultRequire": 1
