@@ -37,24 +37,10 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class OffGridClient {
     private OffGridClient() {}
 
-    @SuppressWarnings("deprecation")
-    static final KeyMapping.Category CATEGORY =
-            KeyMapping.Category.register(Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "building"));
-    static final KeyMapping TOGGLE = key("offgrid_toggle", InputConstants.KEY_X);
-    static final KeyMapping TURN_LEFT = key("offgrid_turn_left", InputConstants.KEY_LEFT);
-    static final KeyMapping TURN_RIGHT = key("offgrid_turn_right", InputConstants.KEY_RIGHT);
-    static final KeyMapping STEP = key("offgrid_step", InputConstants.KEY_Z);
-    /** aim at a placed off-grid carpet: take its angle */
-    static final KeyMapping COPY = key("offgrid_copy_angle", InputConstants.KEY_C);
-    /** hold to place freely (no snapping to nearby carpets) */
-    static final KeyMapping FREE = key("offgrid_free", InputConstants.KEY_LALT);
-
-    /** look for a carpet to line up with within this distance of where you aim (blocks) */
-    static final double SNAP_SEARCH = 1.6;
-    /** pull flush against a neighbour's edge (or in line with it) when this close (blocks) */
-    static final double MAGNET = 0.25;
-
     /**
+     * Must stay ABOVE the keys: static fields are set up top to bottom, and a key made before this exists gets a
+     * null context (NeoForge then throws on every keypress and the Controls screen crashes).
+     *
      * The off-grid keys only work while you hold something that can go off-grid (and no screen is open), and only
      * clash with each other and other in-game keys on the same button.
      */
@@ -75,6 +61,23 @@ public final class OffGridClient {
             return other == this || other == net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME;
         }
     };
+
+    @SuppressWarnings("deprecation")
+    static final KeyMapping.Category CATEGORY =
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "building"));
+    static final KeyMapping TOGGLE = key("offgrid_toggle", InputConstants.KEY_X);
+    static final KeyMapping TURN_LEFT = key("offgrid_turn_left", InputConstants.KEY_LEFT);
+    static final KeyMapping TURN_RIGHT = key("offgrid_turn_right", InputConstants.KEY_RIGHT);
+    static final KeyMapping STEP = key("offgrid_step", InputConstants.KEY_Z);
+    /** aim at a placed off-grid carpet: take its angle */
+    static final KeyMapping COPY = key("offgrid_copy_angle", InputConstants.KEY_C);
+    /** hold to place freely (no snapping to nearby carpets) */
+    static final KeyMapping FREE = key("offgrid_free", InputConstants.KEY_LALT);
+
+    /** look for a carpet to line up with within this distance of where you aim (blocks) */
+    static final double SNAP_SEARCH = 1.6;
+    /** pull flush against a neighbour's edge (or in line with it) when this close (blocks) */
+    static final double MAGNET = 0.25;
 
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key." + QuasarUnbound.MODID + "." + name, HOLDING, InputConstants.Type.KEYBOARD, code, CATEGORY);
