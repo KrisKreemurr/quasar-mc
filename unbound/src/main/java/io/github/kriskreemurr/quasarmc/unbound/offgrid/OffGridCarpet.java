@@ -43,7 +43,7 @@ public class OffGridCarpet extends Entity {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder b) {
-        b.define(BLOCK, Blocks.WHITE_CARPET.defaultBlockState());
+        b.define(BLOCK, Blocks.MOSS_CARPET.defaultBlockState());
         b.define(YAW, 0f);
     }
 
@@ -109,7 +109,7 @@ public class OffGridCarpet extends Entity {
 
     @Override
     public PushReaction getPistonPushReaction() {
-        return PushReaction.IGNORE;
+        return PushReaction.IGNORE_ENTITY;
     }
 
     @Override
