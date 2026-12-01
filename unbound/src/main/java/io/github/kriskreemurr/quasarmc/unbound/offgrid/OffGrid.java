@@ -12,7 +12,6 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,9 +37,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.attachment.AttachmentSyncHandler;
 import net.neoforged.neoforge.attachment.AttachmentType;
-import net.neoforged.neoforge.attachment.IAttachmentHolder;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
@@ -56,7 +53,7 @@ import org.jspecify.annotations.Nullable;
  * to lie on something. Breaks like a block (one punch).
  *
  * <p><b>Storage (2026-12-01):</b> pieces live in their chunk's data ({@link OffGridChunkData}), saved with the chunk
- * and synced to the players who see it, and are baked into the chunk mesh on the client (so they are lit exactly like
+ * and sent to the players who see it ({@link OffGridSyncPayload}), and are baked into the chunk mesh on the client (so they are lit exactly like
  * terrain and cost nothing per frame). The first version used one entity per carpet; old carpet entities convert
  * themselves into pieces.
  *
@@ -90,32 +87,9 @@ public final class OffGrid {
 
     public static volatile @Nullable ClientHook clientHook;
 
-    private static final AttachmentSyncHandler<OffGridChunkData> SYNC = new AttachmentSyncHandler<>() {
-        @Override
-        public void write(RegistryFriendlyByteBuf buf, OffGridChunkData data, boolean initialSync) {
-            buf.writeVarInt(data.pieces().size());
-            for (OffGridPiece p : data.pieces()) p.write(buf);
-        }
-
-        @Override
-        public OffGridChunkData read(IAttachmentHolder holder, RegistryFriendlyByteBuf buf, @Nullable OffGridChunkData before) {
-            int n = buf.readVarInt();
-            List<OffGridPiece> list = new ArrayList<>(n);
-            for (int i = 0; i < n; i++) list.add(OffGridPiece.read(buf));
-            OffGridChunkData after = new OffGridChunkData(list);
-            if (holder instanceof LevelChunk chunk) {
-                index(chunk.getLevel(), chunk.getPos(), !after.isEmpty());
-                ClientHook hook = clientHook;
-                if (hook != null) hook.changed(chunk, before, after);
-            }
-            return after;
-        }
-    };
-
     public static final Supplier<AttachmentType<OffGridChunkData>> DATA = ATTACHMENTS.register("offgrid",
             () -> AttachmentType.builder(() -> OffGridChunkData.EMPTY)
                     .serialize(OffGridChunkData.CODEC, d -> !d.isEmpty())
-                    .sync(SYNC)
                     .build());
 
     public static void register(IEventBus modBus) {
@@ -125,10 +99,30 @@ public final class OffGrid {
                 .playToServer(OffGridPlacePayload.TYPE, OffGridPlacePayload.STREAM_CODEC,
                     (p, ctx) -> place((ServerPlayer) ctx.player(), p))
                 .playToServer(OffGridBreakPayload.TYPE, OffGridBreakPayload.STREAM_CODEC,
-                    (p, ctx) -> breakAt((ServerPlayer) ctx.player(), p)));
+                    (p, ctx) -> breakAt((ServerPlayer) ctx.player(), p))
+                .playToClient(OffGridSyncPayload.TYPE, OffGridSyncPayload.STREAM_CODEC,
+                    (p, ctx) -> receive(ctx.player().level(), p.cx(), p.cz(), new OffGridChunkData(p.pieces()))));
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, e -> {
+            LevelChunk chunk = e.getChunk();
+            if (chunk.getLevel() != null && chunk.getLevel().isClientSide()) {
+                // a sync message that came before its chunk
+                OffGridChunkData waiting;
+                synchronized (PENDING) {
+                    waiting = PENDING.remove(ChunkPos.pack(chunk.getPos().x(), chunk.getPos().z()));
+                }
+                if (waiting != null) receive(chunk.getLevel(), chunk.getPos().x(), chunk.getPos().z(), waiting);
+                return;
+            }
+            OffGridChunkData d = chunk.getExistingDataOrNull(DATA.get());
+            if (d != null && !d.isEmpty()) index(chunk.getLevel(), chunk.getPos(), true);
+        });
+        // a player starts seeing a chunk: send its pieces
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.level.ChunkWatchEvent.Sent.class, e -> {
             OffGridChunkData d = e.getChunk().getExistingDataOrNull(DATA.get());
-            if (d != null && !d.isEmpty()) index(e.getChunk().getLevel(), e.getChunk().getPos(), true);
+            if (d != null && !d.isEmpty()) {
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(e.getPlayer(),
+                    new OffGridSyncPayload(e.getPos().x(), e.getPos().z(), d.pieces()));
+            }
         });
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, e -> index(e.getChunk().getLevel(), e.getChunk().getPos(), false));
         NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, e -> {
@@ -317,8 +311,31 @@ public final class OffGrid {
     private static void set(LevelChunk chunk, OffGridChunkData d) {
         chunk.setData(DATA.get(), d);
         chunk.markUnsaved();
-        chunk.syncData(DATA.get());
         index(chunk.getLevel(), chunk.getPos(), !d.isEmpty());
+        if (chunk.getLevel() instanceof ServerLevel sl) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayersTrackingChunk(sl, chunk.getPos(),
+                new OffGridSyncPayload(chunk.getPos().x(), chunk.getPos().z(), d.pieces()));
+        }
+    }
+
+    /** client: sync messages for chunks not loaded yet (applied on chunk load) */
+    private static final Map<Long, OffGridChunkData> PENDING = new java.util.HashMap<>();
+
+    /** client: a chunk's pieces arrived */
+    static void receive(Level level, int cx, int cz, OffGridChunkData after) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+        if (chunk == null) {
+            synchronized (PENDING) {
+                if (PENDING.size() > 4096) PENDING.clear(); // stale leftovers from chunks that never came
+                PENDING.put(ChunkPos.pack(cx, cz), after);
+            }
+            return;
+        }
+        OffGridChunkData before = chunk.getExistingDataOrNull(DATA.get());
+        chunk.setData(DATA.get(), after);
+        index(level, chunk.getPos(), !after.isEmpty());
+        ClientHook hook = clientHook;
+        if (hook != null) hook.changed(chunk, before, after);
     }
 
     /** add a piece to the chunk holding its centre (server) */
@@ -361,7 +378,11 @@ public final class OffGrid {
         double range = player.blockInteractionRange() + 1.0;
         if (player.getEyePosition().distanceToSqr(x, y, z) > range * range) return;
         ServerLevel level = player.level();
-        if (check(level, x, y, z, yaw) != null) return;
+        String why = check(level, x, y, z, yaw);
+        if (why != null) {
+            player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Can't place: " + why));
+            return;
+        }
         BlockState state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
         add(level, new OffGridPiece(state, x, y, z, yaw));
         SoundType sound = state.getSoundType();
