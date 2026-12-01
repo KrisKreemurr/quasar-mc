@@ -11,7 +11,8 @@
     "NoGoldMendingMixin",
     "WaterloggedLanternMixin",
     "TwoHandOffhandSlotMixin",
-    "OffGridCarpetCollisionMixin"
+    "OffGridCarpetCollisionMixin",
+    "OffGridCarpetStepMixin"
   ],
   "injectors": {
     "defaultRequire": 1

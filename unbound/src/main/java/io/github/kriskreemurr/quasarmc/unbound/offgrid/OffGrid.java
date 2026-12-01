@@ -179,6 +179,20 @@ public final class OffGrid {
         return out == null ? base : out;
     }
 
+    /** the off-grid carpet this entity is standing on (any part of its hitbox over it), or null */
+    public static BlockState carpetUnder(net.minecraft.world.entity.Entity e) {
+        Level level = e.level();
+        if (e instanceof OffGridCarpet || !anyLoaded(level)) return null;
+        AABB b = e.getBoundingBox();
+        double feet = e.getY();
+        AABB probe = new AABB(b.minX, feet - HEIGHT - 0.05, b.minZ, b.maxX, feet + 0.01, b.maxZ);
+        double cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, hx = (b.maxX - b.minX) / 2, hz = (b.maxZ - b.minZ) / 2;
+        for (OffGridCarpet c : level.getEntitiesOfClass(OffGridCarpet.class, probe, c -> !c.ghost)) {
+            if (Math.abs(c.getY() + HEIGHT - feet) < 0.02 && overlapRect(c.getX(), c.getZ(), c.yaw(), cx, cz, hx, hz)) return c.carpet();
+        }
+        return null;
+    }
+
     /** the carpet's turned square overlaps a grid-aligned rectangle (centre, half sizes) */
     static boolean overlapRect(double ax, double az, double ayaw, double bx, double bz, double bhx, double bhz) {
         double[] a = axes(ayaw);
