@@ -66,6 +66,8 @@ public final class OffGridClient {
     static float yaw;
     static int step = 2;
     static OffGridCarpet ghost;
+    /** why the preview can't be placed (null = it can), for the hints */
+    static String why;
     /** where the preview is (valid only while ghost != null) */
     static double gx, gy, gz;
 
@@ -125,7 +127,7 @@ public final class OffGridClient {
     }
 
     /** off-grid mode on and a carpet in the main hand */
-    private static boolean active(Minecraft mc) {
+    static boolean active(Minecraft mc) {
         return on && OffGrid.isCarpet(mc.player.getMainHandItem());
     }
 
@@ -236,7 +238,8 @@ public final class OffGridClient {
         ghost.setPos(gx, gy, gz);
         ghost.setYaw(gyaw);
         ghost.setOldPosAndRot();
-        ghost.ghostValid = OffGrid.check(level, gx, gy, gz, gyaw) == null;
+        why = OffGrid.check(level, gx, gy, gz, gyaw);
+        ghost.ghostValid = why == null;
     }
 
     private static void removeGhost(ClientLevel level) {

@@ -24,6 +24,7 @@ public class QuasarUnboundClient {
         QuasarXpBar.register(event);
         QuasarSanityDial.register(event);
         io.github.kriskreemurr.quasarmc.unbound.boomerang.client.BoomerangClient.registerHud(event);
+        io.github.kriskreemurr.quasarmc.unbound.offgrid.client.OffGridHints.register(event);
     }
 
     @SubscribeEvent
