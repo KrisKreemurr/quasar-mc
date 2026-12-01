@@ -434,7 +434,7 @@ public final class OffGrid {
         return out[0] == null ? base : out[0];
     }
 
-    /** the off-grid carpet this entity is standing on (any part of its hitbox over it), or null */
+    /** the off-grid carpet this entity is standing on or in (any part of its hitbox over it, feet within its pixel), or null */
     public static @Nullable BlockState carpetUnder(Entity e) {
         if (e instanceof OffGridCarpet) return null;
         AABB b = e.getBoundingBox();
@@ -442,7 +442,7 @@ public final class OffGrid {
         double cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, hx = (b.maxX - b.minX) / 2, hz = (b.maxZ - b.minZ) / 2;
         BlockState[] hit = {null};
         forPieces(e.level(), b.minX - 1, b.minZ - 1, b.maxX + 1, b.maxZ + 1, p -> {
-            if (hit[0] == null && Math.abs(p.y() + HEIGHT - feet) < 0.02 && overlapRect(p.x(), p.z(), p.yaw(), cx, cz, hx, hz)) hit[0] = p.state();
+            if (hit[0] == null && feet > p.y() - 0.01 && feet < p.y() + HEIGHT + 0.02 && overlapRect(p.x(), p.z(), p.yaw(), cx, cz, hx, hz)) hit[0] = p.state();
         });
         return hit[0];
     }
