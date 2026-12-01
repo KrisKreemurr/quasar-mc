@@ -62,7 +62,7 @@ public final class OffGridClient {
         @Override
         public boolean isActive() {
             Minecraft mc = Minecraft.getInstance();
-            return mc.screen == null && mc.player != null && OffGrid.canGoOffGrid(mc.player.getMainHandItem());
+            return mc.gui.screen() == null && mc.player != null && OffGrid.canGoOffGrid(mc.player.getMainHandItem());
         }
 
         @Override
