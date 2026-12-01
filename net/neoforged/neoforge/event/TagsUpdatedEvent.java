@@ -1,0 +1,51 @@
+package net.neoforged.neoforge.event;
+
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.server.ReloadableServerResources;
+import net.neoforged.bus.api.Event;
+import org.jetbrains.annotations.ApiStatus.Internal;
+
+public sealed class TagsUpdatedEvent extends Event permits TagsUpdatedEvent.ServerDataLoad, TagsUpdatedEvent.ClientPacketReceived {
+   private final RegistryAccess registries;
+
+   protected TagsUpdatedEvent(RegistryAccess registries) {
+      this.registries = registries;
+   }
+
+   public RegistryAccess getRegistries() {
+      return this.registries;
+   }
+
+   public boolean shouldUpdateStaticData() {
+      return true;
+   }
+
+   public static final class ClientPacketReceived extends TagsUpdatedEvent {
+      private final boolean integratedServer;
+
+      @Internal
+      public ClientPacketReceived(RegistryAccess registries, boolean isIntegratedServerConnection) {
+         super(registries);
+         this.integratedServer = isIntegratedServerConnection;
+      }
+
+      @Override
+      public boolean shouldUpdateStaticData() {
+         return !this.integratedServer;
+      }
+   }
+
+   public static final class ServerDataLoad extends TagsUpdatedEvent {
+      private final ReloadableServerResources serverResources;
+
+      @Internal
+      public ServerDataLoad(ReloadableServerResources serverResources, RegistryAccess registries) {
+         super(registries);
+         this.serverResources = serverResources;
+      }
+
+      public ReloadableServerResources getServerResources() {
+         return this.serverResources;
+      }
+   }
+}

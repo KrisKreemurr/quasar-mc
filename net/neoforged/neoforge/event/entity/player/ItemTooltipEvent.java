@@ -1,0 +1,55 @@
+package net.neoforged.neoforge.event.entity.player;
+
+import java.util.List;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.Item.TooltipContext;
+import net.minecraft.world.item.component.TooltipDisplay;
+import org.jspecify.annotations.Nullable;
+
+public class ItemTooltipEvent extends PlayerEvent {
+   private final TooltipFlag flags;
+   private final ItemStack itemStack;
+   private final List<Component> toolTip;
+   private final TooltipContext context;
+   private final TooltipDisplay display;
+
+   public ItemTooltipEvent(
+      ItemStack itemStack, @Nullable Player player, List<Component> list, TooltipFlag flags, TooltipContext context, TooltipDisplay display
+   ) {
+      super(player);
+      this.itemStack = itemStack;
+      this.toolTip = list;
+      this.flags = flags;
+      this.context = context;
+      this.display = display;
+   }
+
+   public TooltipFlag getFlags() {
+      return this.flags;
+   }
+
+   public ItemStack getItemStack() {
+      return this.itemStack;
+   }
+
+   public List<Component> getToolTip() {
+      return this.toolTip;
+   }
+
+   @Nullable
+   @Override
+   public Player getEntity() {
+      return super.getEntity();
+   }
+
+   public TooltipContext getContext() {
+      return this.context;
+   }
+
+   public TooltipDisplay getDisplay() {
+      return this.display;
+   }
+}
