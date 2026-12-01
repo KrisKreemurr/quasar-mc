@@ -183,6 +183,12 @@ public final class OffGrid {
         return stack.getItem() instanceof BlockItem bi && bi.getBlock() instanceof CarpetBlock;
     }
 
+    /** an item that can be placed off-grid (only carpets so far; furniture later). The off-grid keys and hints only
+     *  exist while you hold one. */
+    public static boolean canGoOffGrid(ItemStack stack) {
+        return isCarpet(stack);
+    }
+
     /** to the 1-pixel grid */
     public static double snap(double v) {
         return Math.round(v * 16.0) / 16.0;

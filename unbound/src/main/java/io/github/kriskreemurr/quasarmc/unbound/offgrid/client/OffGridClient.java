@@ -54,8 +54,25 @@ public final class OffGridClient {
     /** pull flush against a neighbour's edge (or in line with it) when this close (blocks) */
     static final double MAGNET = 0.25;
 
+    /**
+     * The off-grid keys only work while you hold something that can go off-grid (and no screen is open), and only
+     * clash with each other: they can share buttons with other mods' keys without a conflict warning.
+     */
+    static final net.neoforged.neoforge.client.settings.IKeyConflictContext HOLDING = new net.neoforged.neoforge.client.settings.IKeyConflictContext() {
+        @Override
+        public boolean isActive() {
+            Minecraft mc = Minecraft.getInstance();
+            return mc.screen == null && mc.player != null && OffGrid.canGoOffGrid(mc.player.getMainHandItem());
+        }
+
+        @Override
+        public boolean conflicts(net.neoforged.neoforge.client.settings.IKeyConflictContext other) {
+            return other == this;
+        }
+    };
+
     private static KeyMapping key(String name, int code) {
-        return new KeyMapping("key." + QuasarUnbound.MODID + "." + name, InputConstants.Type.KEYBOARD, code, CATEGORY);
+        return new KeyMapping("key." + QuasarUnbound.MODID + "." + name, HOLDING, InputConstants.Type.KEYBOARD, code, CATEGORY);
     }
 
     static final int[] STEPS = {1, 5, 15};
@@ -128,7 +145,7 @@ public final class OffGridClient {
 
     /** off-grid mode on and a carpet in the main hand */
     static boolean active(Minecraft mc) {
-        return on && OffGrid.isCarpet(mc.player.getMainHandItem());
+        return on && OffGrid.canGoOffGrid(mc.player.getMainHandItem());
     }
 
     /** angle used by the preview this tick (your angle, or a neighbour's while lined up with it) */

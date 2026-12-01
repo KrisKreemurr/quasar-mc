@@ -37,7 +37,7 @@ public final class OffGridHints {
     private static void render(GuiGraphicsExtractor g, DeltaTracker dt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.isSpectator()) return;
-        if (!OffGrid.isCarpet(mc.player.getMainHandItem())) return;
+        if (!OffGrid.canGoOffGrid(mc.player.getMainHandItem())) return;
         List<Line> lines = new ArrayList<>();
         boolean on = OffGridClient.on;
         lines.add(new Line(key(OffGridClient.TOGGLE) + " Off-grid: " + (on ? "ON" : "OFF"), on ? ON : OFF));
