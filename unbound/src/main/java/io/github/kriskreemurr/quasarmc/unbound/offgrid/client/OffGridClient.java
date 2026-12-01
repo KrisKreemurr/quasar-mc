@@ -56,7 +56,7 @@ public final class OffGridClient {
 
     /**
      * The off-grid keys only work while you hold something that can go off-grid (and no screen is open), and only
-     * clash with each other: they can share buttons with other mods' keys without a conflict warning.
+     * clash with each other and other in-game keys on the same button.
      */
     static final net.neoforged.neoforge.client.settings.IKeyConflictContext HOLDING = new net.neoforged.neoforge.client.settings.IKeyConflictContext() {
         @Override
@@ -65,9 +65,14 @@ public final class OffGridClient {
             return mc.gui.screen() == null && mc.player != null && OffGrid.canGoOffGrid(mc.player.getMainHandItem());
         }
 
+        /**
+         * Also "in game": NeoForge ignores no-modifier keys whose context doesn't overlap in-game keys whenever Ctrl,
+         * Shift or Alt is held (sprinting/sneaking), which made the off-grid keys dead. Real clashes with other
+         * in-game keys on the same button still show in Controls.
+         */
         @Override
         public boolean conflicts(net.neoforged.neoforge.client.settings.IKeyConflictContext other) {
-            return other == this;
+            return other == this || other == net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME;
         }
     };
 
