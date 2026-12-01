@@ -128,9 +128,9 @@ public final class OffGrid {
                     (p, ctx) -> breakAt((ServerPlayer) ctx.player(), p)));
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, e -> {
             OffGridChunkData d = e.getChunk().getExistingDataOrNull(DATA.get());
-            if (d != null && !d.isEmpty()) index(e.getLevel(), e.getChunk().getPos(), true);
+            if (d != null && !d.isEmpty()) index(e.getChunk().getLevel(), e.getChunk().getPos(), true);
         });
-        NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, e -> index(e.getLevel(), e.getChunk().getPos(), false));
+        NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, e -> index(e.getChunk().getLevel(), e.getChunk().getPos(), false));
         NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, e -> {
             if (e.getLevel() instanceof ServerLevel sl && sl.getGameTime() % 20 == 7) checkSupport(sl);
         });
