@@ -14,6 +14,9 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.client.event.AddSectionGeometryEvent;
@@ -26,7 +29,8 @@ import org.joml.Vector3fc;
  *
  * <p>How: vanilla's block renderer lights the piece's model as if it sat on the grid in the cell holding its centre
  * (real neighbours → real AO and light), and every quad it produces is turned around the piece's centre on the way
- * into the section buffer. Side shading follows each face's direction before turning (like a falling block).
+ * into the section buffer, lit again at its real position ({@link #lightAt}). Side shading and ambient occlusion
+ * follow the unturned model (like a falling block).
  */
 final class OffGridMesher {
     private OffGridMesher() {}
@@ -57,6 +61,38 @@ final class OffGridMesher {
         });
     }
 
+    /**
+     * Smooth light at a turned vertex's real position (x/z in world space) in the carpet's block layer: the four
+     * cells around it blended by distance, like terrain corners. Goes through vanilla's per-block light lookup, which
+     * Quasium's round light answers during a section build, so the carpet follows the round falloff around a torch
+     * instead of its one cell's light turned with it. Solid cells (no light inside) don't count.
+     */
+    private static int lightAt(BlockAndTintGetter region, double x, int y, double z) {
+        double fx = x - 0.5, fz = z - 0.5;
+        int x0 = (int) Math.floor(fx), z0 = (int) Math.floor(fz);
+        double tx = fx - x0, tz = fz - z0;
+        double block = 0, sky = 0, wsum = 0;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 2; j++) {
+                pos.set(x0 + i, y, z0 + j);
+                BlockState state = region.getBlockState(pos);
+                if (state.isSolidRender()) continue;
+                double w = (i == 0 ? 1 - tx : tx) * (j == 0 ? 1 - tz : tz);
+                if (w <= 0) continue;
+                int packed = LightCoordsUtil.getLightCoords(region, pos);
+                block += (packed & 0xFFFF) * w;
+                sky += (packed >>> 16) * w;
+                wsum += w;
+            }
+        }
+        if (wsum <= 1e-6) {
+            pos.set((int) Math.floor(x), y, (int) Math.floor(z));
+            return LightCoordsUtil.getLightCoords(region, pos);
+        }
+        return ((int) Math.round(block / wsum) & 0xFFFF) | ((int) Math.round(sky / wsum) << 16);
+    }
+
     /** build thread */
     private static void mesh(AddSectionGeometryEvent.SectionRenderingContext ctx, ModelBlockRenderer renderer, BlockPos origin, Prepared pr) {
         OffGridPiece p = pr.piece();
@@ -73,10 +109,13 @@ final class OffGridMesher {
                 Vector3fc pos = quad.position(v);
                 float lx = pos.x() - 0.5f, lz = pos.z() - 0.5f;
                 long uv = quad.packedUV(v);
-                buf.addVertex(cx + lx * ux + lz * vx, cy + pos.y(), cz + lx * uz + lz * vz,
+                float wx = cx + lx * ux + lz * vx, wz = cz + lx * uz + lz * vz;
+                int light = lightAt(ctx.getRegion(), origin.getX() + wx, cell.getY(), origin.getZ() + wz);
+                if (emission > 0) light = LightCoordsUtil.withBlock(light, Math.max(LightCoordsUtil.block(light), emission));
+                buf.addVertex(wx, cy + pos.y(), wz,
                         ARGB.multiply(instance.getColor(v), quad.bakedColors().color(v)),
                         UVPair.unpackU(uv), UVPair.unpackV(uv), instance.overlayCoords(),
-                        instance.getLightCoordsWithEmission(v, emission), nx, n.y(), nz);
+                        light, nx, n.y(), nz);
             }
         };
         renderer.tesselateBlock(out, 0f, 0f, 0f, ctx.getRegion(), cell, p.state(), pr.model(), p.state().getSeed(cell));
