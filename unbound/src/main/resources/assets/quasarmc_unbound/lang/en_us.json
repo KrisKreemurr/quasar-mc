@@ -33,5 +33,7 @@
   "key.quasarmc_unbound.offgrid_toggle": "Off-grid placement (toggle)",
   "key.quasarmc_unbound.offgrid_turn_left": "Off-grid: turn left",
   "key.quasarmc_unbound.offgrid_turn_right": "Off-grid: turn right",
-  "key.quasarmc_unbound.offgrid_step": "Off-grid: turn step (1/5/15°)"
+  "key.quasarmc_unbound.offgrid_step": "Off-grid: turn step (1/5/15°)",
+  "key.quasarmc_unbound.offgrid_copy_angle": "Off-grid: copy angle",
+  "key.quasarmc_unbound.offgrid_free": "Off-grid: place freely (hold, no lining up)"
 }

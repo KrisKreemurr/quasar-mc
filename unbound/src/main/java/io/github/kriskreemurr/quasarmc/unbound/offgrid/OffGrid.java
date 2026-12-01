@@ -70,7 +70,7 @@ public final class OffGrid {
     }
 
     /** the square's two axes in (x, z) for this yaw: same convention as the renderer's Y rotation */
-    static double[] axes(double yawDeg) {
+    public static double[] axes(double yawDeg) {
         double r = Math.toRadians(yawDeg), c = Math.cos(r), s = Math.sin(r);
         return new double[] {c, -s, s, c}; // u = (c, -s), v = (s, c)
     }
@@ -139,7 +139,9 @@ public final class OffGrid {
     static void place(ServerPlayer player, OffGridPlacePayload p) {
         ItemStack stack = player.getMainHandItem();
         if (!isCarpet(stack) || !player.isAlive() || player.isSpectator()) return;
-        double x = snap(p.x()), z = snap(p.z()), y = p.y();
+        // no re-snapping here: a carpet lined up with a turned neighbour sits on that neighbour's pixel grid
+        double x = p.x(), z = p.z(), y = p.y();
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !Float.isFinite(p.yaw())) return;
         float yaw = ((p.yaw() % 360f) + 360f) % 360f;
         double range = player.blockInteractionRange() + 1.0;
         if (player.getEyePosition().distanceToSqr(x, y, z) > range * range) return;
