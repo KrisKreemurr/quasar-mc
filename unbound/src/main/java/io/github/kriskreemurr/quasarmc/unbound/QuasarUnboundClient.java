@@ -14,6 +14,10 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 @EventBusSubscriber(modid = QuasarUnbound.MODID, value = Dist.CLIENT)
 public class QuasarUnboundClient {
 
+    public QuasarUnboundClient(net.neoforged.bus.api.IEventBus modBus) {
+        io.github.kriskreemurr.quasarmc.unbound.offgrid.client.OffGridClient.register(modBus);
+    }
+
     @SubscribeEvent
     static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
         QuasarHotbar.register(event);

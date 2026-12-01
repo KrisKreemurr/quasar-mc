@@ -37,6 +37,7 @@ public class QuasarUnbound {
         io.github.kriskreemurr.quasarmc.unbound.boomerang.Boomerangs.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.animals.PettyAnimals.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.twohand.TwoHanded.register(modEventBus);
+        io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGrid.register(modEventBus);
         LOGGER.info("Quasar Unbound loaded");
     }
 }

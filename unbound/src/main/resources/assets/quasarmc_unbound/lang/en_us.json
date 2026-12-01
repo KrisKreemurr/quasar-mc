@@ -27,5 +27,11 @@
   "subtitles.quasarmc_unbound.boomerang.hit": "Boomerang hits",
   "enchantment.quasarmc_unbound.glide": "Glide",
   "enchantment.quasarmc_unbound.multi_target": "Multi-Target",
-  "enchantment.quasarmc_unbound.treasure_collector": "Treasure Collector"
+  "enchantment.quasarmc_unbound.treasure_collector": "Treasure Collector",
+  "entity.quasarmc_unbound.offgrid_carpet": "Off-Grid Carpet",
+  "key.category.quasarmc_unbound.building": "Quasar Building",
+  "key.quasarmc_unbound.offgrid_toggle": "Off-grid placement (toggle)",
+  "key.quasarmc_unbound.offgrid_turn_left": "Off-grid: turn left",
+  "key.quasarmc_unbound.offgrid_turn_right": "Off-grid: turn right",
+  "key.quasarmc_unbound.offgrid_step": "Off-grid: turn step (1/5/15°)"
 }
