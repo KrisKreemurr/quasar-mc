@@ -35,5 +35,7 @@
   "key.quasarmc_unbound.offgrid_turn_right": "Off-grid: turn right",
   "key.quasarmc_unbound.offgrid_step": "Off-grid: turn step (1/5/15°)",
   "key.quasarmc_unbound.offgrid_copy_angle": "Off-grid: copy angle",
-  "key.quasarmc_unbound.offgrid_free": "Off-grid: place freely (hold, no lining up)"
+  "key.quasarmc_unbound.offgrid_free": "Off-grid: place freely (hold, no lining up)",
+  "death.attack.quasarmc_unbound.dehydration": "%1$s died of thirst",
+  "death.attack.quasarmc_unbound.dehydration.player": "%1$s died of thirst while fighting %2$s"
 }

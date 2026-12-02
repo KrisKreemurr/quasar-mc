@@ -1,0 +1,83 @@
+package io.github.kriskreemurr.quasarmc.unbound.hud;
+
+import java.util.Random;
+
+import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
+import io.github.kriskreemurr.quasarmc.unbound.thirst.ThirstClientState;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+
+/**
+ * Thirst row: 10 droplets (user's 9x9 sprites) right above the food row, same spacing and right edge
+ * as food. Air bubbles stack above it.
+ * <ul>
+ * <li>Blink (white-outlined container) when you drink, or when something takes 2+ points at once;
+ * the normal slow drain doesn't blink.</li>
+ * <li>Jiggle like hunger once thirst is 3 droplets or less.</li>
+ * <li>Hidden while riding something whose hearts take the food row (vanilla hides food then too).</li>
+ * </ul>
+ */
+public final class QuasarThirstRow {
+    private static Identifier sprite(String name) {
+        return Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/thirst/" + name);
+    }
+    private static final Identifier EMPTY = sprite("thirst_empty");
+    private static final Identifier BLINKING = sprite("thirst_blinking");
+    private static final Identifier FULL = sprite("thirst_full");
+    private static final Identifier HALF = sprite("thirst_half");
+
+    /** Jiggle at this many points or fewer (3 droplets). */
+    static final int LOW = 6;
+    static final int BLINK_GAIN_TICKS = 10, BLINK_LOSS_TICKS = 20;
+
+    private static int lastValue = -1;
+    private static int blinkUntil = 0;
+    private final static Random RANDOM = new Random();
+
+    private QuasarThirstRow() {}
+
+    public static void register(RegisterGuiLayersEvent event) {
+        event.registerAbove(VanillaGuiLayers.FOOD_LEVEL, Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "thirst"),
+                QuasarThirstRow::draw);
+    }
+
+    private static void draw(GuiGraphicsExtractor g, DeltaTracker dt) {
+        Minecraft mc = Minecraft.getInstance();
+        Hud hud = mc.gui.hud;
+        if (hud.isHidden() || mc.gameMode == null || !mc.gameMode.canHurtPlayer()) return;
+        if (!(mc.getCameraEntity() instanceof Player player) || player.isSpectator()) return;
+        // a mount's hearts take the food row: hide like vanilla's food
+        if (player.getVehicle() instanceof LivingEntity mount && mount.showVehicleHealth()) return;
+
+        int v = ThirstClientState.value;
+        int tick = player.tickCount;
+        if (lastValue >= 0 && v != lastValue) {
+            if (v > lastValue) blinkUntil = tick + BLINK_GAIN_TICKS;
+            else if (lastValue - v >= 2) blinkUntil = tick + BLINK_LOSS_TICKS;
+        }
+        if (blinkUntil - tick > 40) blinkUntil = 0; // tickCount restarted (respawn / new world)
+        lastValue = v;
+        boolean blink = blinkUntil > tick && (blinkUntil - tick) / 3 % 2 == 1;
+
+        int right = QuasarHotbar.left(g) + QuasarHotbar.WIDTH + QuasarHotbar.SIDE_REACH;
+        int y = g.guiHeight() - hud.rightHeight;
+        RANDOM.setSeed(tick * 312871L);
+        boolean jiggle = v <= LOW && tick % (v * 3 + 1) == 0;
+        for (int i = 0; i < 10; i++) {
+            int x = right - 9 - i * QuasarHotbar.ICON_PITCH;
+            int yo = jiggle ? y + RANDOM.nextInt(3) - 1 : y;
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, blink ? BLINKING : EMPTY, x, yo, 9, 9);
+            if (i * 2 + 1 < v) g.blitSprite(RenderPipelines.GUI_TEXTURED, FULL, x, yo, 9, 9);
+            else if (i * 2 + 1 == v) g.blitSprite(RenderPipelines.GUI_TEXTURED, HALF, x, yo, 9, 9);
+        }
+        hud.rightHeight += 10;
+    }
+}

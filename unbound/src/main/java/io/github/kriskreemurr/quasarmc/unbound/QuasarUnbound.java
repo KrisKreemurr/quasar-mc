@@ -34,6 +34,7 @@ public class QuasarUnbound {
         io.github.kriskreemurr.quasarmc.unbound.gold.GoldenArmor.register(NeoForge.EVENT_BUS);
         HoeCombat.register(NeoForge.EVENT_BUS);
         Sanity.register(modEventBus);
+        io.github.kriskreemurr.quasarmc.unbound.thirst.Thirst.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.boomerang.Boomerangs.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.animals.PettyAnimals.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.twohand.TwoHanded.register(modEventBus);

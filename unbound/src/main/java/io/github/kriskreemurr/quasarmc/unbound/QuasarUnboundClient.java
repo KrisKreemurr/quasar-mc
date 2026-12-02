@@ -23,6 +23,7 @@ public class QuasarUnboundClient {
         QuasarHotbar.register(event);
         QuasarXpBar.register(event);
         QuasarSanityDial.register(event);
+        io.github.kriskreemurr.quasarmc.unbound.hud.QuasarThirstRow.register(event);
         io.github.kriskreemurr.quasarmc.unbound.boomerang.client.BoomerangClient.registerHud(event);
         io.github.kriskreemurr.quasarmc.unbound.offgrid.client.OffGridHints.register(event);
     }
@@ -51,6 +52,7 @@ public class QuasarUnboundClient {
     @SubscribeEvent
     static void onUseKey(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
         io.github.kriskreemurr.quasarmc.unbound.boomerang.client.BoomerangClient.onUse(event);
+        io.github.kriskreemurr.quasarmc.unbound.thirst.client.ThirstClient.onUse(event);
     }
 
 }
