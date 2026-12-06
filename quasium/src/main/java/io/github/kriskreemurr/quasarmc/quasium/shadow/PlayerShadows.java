@@ -324,6 +324,8 @@ public final class PlayerShadows {
         int n = 0;
         for (Entity p : level.players()) {
             if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r * r) continue;
+            // only players actually on screen: the data is only read where they are visible
+            if (!onScreen(erd, p, main, cam, partialTick)) continue;
             EntityRenderState state = erd.extractEntity(p, partialTick);
             stripForShadowMap(state);
             erd.submit(state, main, state.x - cam.x, state.y - cam.y, state.z - cam.z, pose, storage);
@@ -357,6 +359,14 @@ public final class PlayerShadows {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static boolean onScreen(EntityRenderDispatcher erd, Entity e, CameraRenderState main, Vec3 cam,
+                                    float partialTick) {
+        if (main.cullFrustum == null) return true;
+        net.minecraft.client.renderer.entity.EntityRenderer renderer = erd.getRenderer(e);
+        return renderer != null && renderer.shouldRender(e, main.cullFrustum, cam.x, cam.y, cam.z, partialTick);
     }
 
     /**
