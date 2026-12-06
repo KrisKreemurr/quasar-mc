@@ -33,8 +33,9 @@ jobs:
             done
           fi
           du -sh out; find out -type f | wc -l
-      - uses: actions/upload-artifact@v4
-        with:
-          name: probe-out
-          path: out
-          retention-days: 1
+      - name: Print
+        run: |
+          grep -iE "renderpearl/(api/commands|frontend|api/pipeline)" out/classes.txt | head -80
+          echo "=====JAVAP====="
+          cat out/javap.txt
+          for c in $(grep -iE "renderpearl/frontend/.*RenderPass|feature/FeatureRenderDispatcher\$PreparedFrame|renderer/RenderPipelines$" out/classes.txt); do echo "=====$c"; javap -p -cp bin "$c" 2>&1 | head -120; done
