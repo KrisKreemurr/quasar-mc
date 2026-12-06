@@ -18,7 +18,12 @@ layout(std140) uniform ShadowUniforms
     vec4 uParams;         // x = strength, y = depth bias, z = normal offset (blocks), w = soft radius (shadow-map uv)
     vec4 uScreen;         // xy = screen size in pixels, z = style (0 pixel, 1 smooth pixel, 2 hard, 3 soft), w = 1 / map size
     vec4 uSun;            // xyz = direction towards the sun
+    vec4 uMap;            // xyz = camera's block corner relative to the block map origin, w = block shadows on
 };
+
+// block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
+layout(std140) uniform BlockSolid { uvec4 solidBits[2048]; };
+layout(std140) uniform BlockLeaves { uvec4 leafBits[2048]; };
 
 layout(location = 0) in vec2 vNdc;
 
@@ -48,6 +53,45 @@ vec3 unpackNormal(float w)
     float x = v - y * 256.0;
     vec2 xy = vec2(x, y) / 255.0 * 2.0 - 1.0;
     return normalize(vec3(xy, zSign * sqrt(max(0.0, 1.0 - dot(xy, xy)))));
+}
+
+bool mapBit(bool leavesLayer, ivec3 c)
+{
+    if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(64)))) return false;
+    int i = c.x + 64 * (c.z + 64 * c.y);
+    int w = i >> 5;
+    uint bit = 1u << uint(i & 31);
+    uint word = leavesLayer ? leafBits[w >> 2][w & 3] : solidBits[w >> 2][w & 3];
+    return (word & bit) != 0u;
+}
+
+// 1 when a block lies between pos (camera-relative) and the sun, faded out towards the edge of the map
+float blockShadow(vec3 pos)
+{
+    if (uMap.w < 0.5) return 0.0;
+    float dist = length(pos.xz);
+    float fade = 1.0 - smoothstep(18.0, 24.0, dist);
+    if (fade <= 0.0) return 0.0;
+    vec3 local = pos + uCamFrac.xyz + uMap.xyz; // map coordinates in blocks
+    ivec3 cell = ivec3(floor(local));
+    // caves and roofs: something solid straight above (leaves don't count, so tree shade still shows) - vanilla's
+    // sky light already darkens those, and a ray to the sun would always hit rock there
+    for (int k = 1; k <= 24; k++) {
+        if (mapBit(false, cell + ivec3(0, k, 0))) return 0.0;
+    }
+    vec3 dir = vec3(uSun.x, uSun.y, 1e-5);
+    vec3 st = sign(dir);
+    vec3 tDelta = abs(1.0 / dir);
+    vec3 tMax = (vec3(cell) + max(st, vec3(0.0)) - local) / dir;
+    ivec3 istep = ivec3(st);
+    for (int i = 0; i < 128; i++) {
+        if (tMax.x < tMax.y && tMax.x < tMax.z) { cell.x += istep.x; tMax.x += tDelta.x; }
+        else if (tMax.y < tMax.z) { cell.y += istep.y; tMax.y += tDelta.y; }
+        else { cell.z += istep.z; tMax.z += tDelta.z; }
+        if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, ivec3(64)))) return 0.0;
+        if (mapBit(false, cell) || mapBit(true, cell)) return fade;
+    }
+    return 0.0;
 }
 
 bool inShadow(vec3 pos)
@@ -195,6 +239,8 @@ void main()
         cov = coverage(p + nrm * uParams.z, style == 0 ? 0 : 1, 0.0);
         if (style == 0) cov = cov >= 0.5 ? 1.0 : 0.0;
     }
+    // block shadows: from just off the surface, so the receiving block itself is not hit
+    cov = max(cov, blockShadow(p + nrm * 0.02));
     if (cov <= 0.0) discard;
     fragColor = vec4(0.0, 0.0, 0.0, uParams.x * cov);
 }

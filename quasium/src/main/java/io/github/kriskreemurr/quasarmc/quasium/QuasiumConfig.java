@@ -36,6 +36,8 @@ public final class QuasiumConfig {
 
     /** Player shadows (sharp sun shadows cast by players). */
     public static volatile boolean playerShadows = true;
+    /** Block shadows (terrain and trees cast sun shadows; full blocks and leaves for now). */
+    public static volatile boolean blockShadows = true;
     /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */
     public static volatile boolean selfShadows = false;
 
@@ -78,6 +80,7 @@ public final class QuasiumConfig {
             // older configs stored 0 / 16 / 32
             String ps = p.getProperty("playerShadows", "true");
             playerShadows = !(ps.equals("false") || ps.equals("0"));
+            blockShadows = Boolean.parseBoolean(p.getProperty("blockShadows", "true"));
             selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
             contrast = clamp(Integer.parseInt(p.getProperty("contrast", "100")), 50, 150);
@@ -100,6 +103,7 @@ public final class QuasiumConfig {
         p.setProperty("lodPanorama", Boolean.toString(lodPanorama));
         p.setProperty("panoramaStart", Integer.toString(panoramaStart));
         p.setProperty("playerShadows", Boolean.toString(playerShadows));
+        p.setProperty("blockShadows", Boolean.toString(blockShadows));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("saturation", Integer.toString(saturation));
         p.setProperty("contrast", Integer.toString(contrast));

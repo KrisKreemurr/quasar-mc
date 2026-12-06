@@ -1,0 +1,149 @@
+package io.github.kriskreemurr.quasarmc.quasium.shadow;
+
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.phys.Vec3;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/**
+ * Quasium block shadows, stage 1: a 64x64x64-block map around the camera, 1 bit per block, in two layers:
+ * <b>solid</b> (full collision cube that blocks light) and <b>leaves</b>. The shadow pass marches a ray from each
+ * pixel towards the sun through it. Slabs, stairs, fences, plants, glass and LittleTiles are not in it yet.
+ *
+ * <p>Built per chunk section (16x16x16). The map's origin moves in whole sections as the camera moves; sections still
+ * inside the map are kept, new ones are read first, and a few sections are re-read every frame round-robin so block
+ * changes show up within a fraction of a second.</p>
+ */
+final class BlockShadowMap {
+    static final int SIZE = 64;
+    static final int WORDS = SIZE * SIZE * SIZE / 32;       // 8192 ints = 32 KB per layer
+    private static final int S = SIZE / 16;                  // sections per axis
+    private static final int SECTIONS_PER_FRAME = 3;
+
+    private int[] solid = new int[WORDS], leaves = new int[WORDS];
+    private boolean[] ready = new boolean[S * S * S];
+    private int ox = Integer.MIN_VALUE, oy, oz;
+    private ClientLevel level;
+    private int cursor;
+    private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+    private final ByteBuffer solidBytes = ByteBuffer.allocateDirect(WORDS * 4).order(ByteOrder.LITTLE_ENDIAN);
+    private final ByteBuffer leavesBytes = ByteBuffer.allocateDirect(WORDS * 4).order(ByteOrder.LITTLE_ENDIAN);
+    private boolean dirty = true;
+
+    int originX() { return ox; }
+    int originY() { return oy; }
+    int originZ() { return oz; }
+
+    /** Keep the map around {@code cam} and read a few sections. Cheap: at most a few sections per frame. */
+    void update(ClientLevel lvl, Vec3 cam) {
+        int nox = ((int) Math.floor(cam.x) + 8 >> 4 << 4) - SIZE / 2;
+        int noy = ((int) Math.floor(cam.y) + 8 >> 4 << 4) - SIZE / 2;
+        int noz = ((int) Math.floor(cam.z) + 8 >> 4 << 4) - SIZE / 2;
+        if (lvl != level) {
+            level = lvl;
+            java.util.Arrays.fill(solid, 0);
+            java.util.Arrays.fill(leaves, 0);
+            java.util.Arrays.fill(ready, false);
+            ox = nox; oy = noy; oz = noz;
+            dirty = true;
+        } else if (nox != ox || noy != oy || noz != oz) {
+            shift(nox, noy, noz);
+        }
+        // sections not read yet first, then round-robin refresh (block changes)
+        int done = 0;
+        for (int i = 0; i < ready.length && done < SECTIONS_PER_FRAME; i++) {
+            if (!ready[i]) { read(i); done++; }
+        }
+        while (done < SECTIONS_PER_FRAME) {
+            read(cursor);
+            cursor = (cursor + 1) % ready.length;
+            done++;
+        }
+    }
+
+    /** Uploadable copies (only rebuilt when something changed). */
+    ByteBuffer solidBytes() { refreshBytes(); return solidBytes.position(0).limit(WORDS * 4); }
+    ByteBuffer leavesBytes() { refreshBytes(); return leavesBytes.position(0).limit(WORDS * 4); }
+
+    private void refreshBytes() {
+        if (!dirty) return;
+        solidBytes.clear();
+        solidBytes.asIntBuffer().put(solid);
+        leavesBytes.clear();
+        leavesBytes.asIntBuffer().put(leaves);
+        solidBytes.position(0).limit(WORDS * 4);
+        leavesBytes.position(0).limit(WORDS * 4);
+        dirty = false;
+    }
+
+    private void shift(int nox, int noy, int noz) {
+        int[] ns = new int[WORDS], nl = new int[WORDS];
+        boolean[] nr = new boolean[ready.length];
+        for (int sy = 0; sy < S; sy++) for (int sz = 0; sz < S; sz++) for (int sx = 0; sx < S; sx++) {
+            // where this new section sits in the old map
+            int osx = sx + (nox - ox) / 16, osy = sy + (noy - oy) / 16, osz = sz + (noz - oz) / 16;
+            if (osx < 0 || osy < 0 || osz < 0 || osx >= S || osy >= S || osz >= S) continue;
+            if (!ready[sectionIndex(osx, osy, osz)]) continue;
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int from = index(osx * 16 + x, osy * 16 + y, osz * 16 + z);
+                int to = index(sx * 16 + x, sy * 16 + y, sz * 16 + z);
+                if (get(solid, from)) set(ns, to);
+                if (get(leaves, from)) set(nl, to);
+            }
+            nr[sectionIndex(sx, sy, sz)] = true;
+        }
+        solid = ns; leaves = nl; ready = nr;
+        ox = nox; oy = noy; oz = noz;
+        dirty = true;
+    }
+
+    private void read(int si) {
+        int sx = si % S, sz = (si / S) % S, sy = si / (S * S);
+        int wx = ox + sx * 16, wy = oy + sy * 16, wz = oz + sz * 16;
+        boolean changed = false;
+        LevelChunk chunk = level.getChunkSource().getChunk(wx >> 4, wz >> 4, false);
+        LevelChunkSection section = null;
+        if (chunk != null) {
+            int idx = level.getSectionIndexFromSectionY(wy >> 4);
+            if (idx >= 0 && idx < chunk.getSections().length) section = chunk.getSections()[idx];
+        }
+        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            boolean isSolid = false, isLeaf = false;
+            if (section != null && !section.hasOnlyAir()) {
+                BlockState s = section.getBlockState(x, y, z);
+                if (!s.isAir()) {
+                    if (s.is(BlockTags.LEAVES)) {
+                        isLeaf = true;
+                    } else if (s.canOcclude()) {
+                        pos.set(wx + x, wy + y, wz + z);
+                        isSolid = s.isCollisionShapeFullBlock(level, pos);
+                    }
+                }
+            }
+            int i = index(sx * 16 + x, sy * 16 + y, sz * 16 + z);
+            changed |= put(solid, i, isSolid);
+            changed |= put(leaves, i, isLeaf);
+        }
+        ready[si] = true;
+        if (changed) dirty = true;
+    }
+
+    private static int sectionIndex(int sx, int sy, int sz) { return sx + S * (sz + S * sy); }
+    /** must match the shader: x + 64 * (z + 64 * y) */
+    private static int index(int x, int y, int z) { return x + SIZE * (z + SIZE * y); }
+    private static boolean get(int[] a, int i) { return (a[i >> 5] & (1 << (i & 31))) != 0; }
+    private static void set(int[] a, int i) { a[i >> 5] |= 1 << (i & 31); }
+    private static boolean put(int[] a, int i, boolean v) {
+        int bit = 1 << (i & 31);
+        int old = a[i >> 5];
+        int now = v ? old | bit : old & ~bit;
+        a[i >> 5] = now;
+        return now != old;
+    }
+}

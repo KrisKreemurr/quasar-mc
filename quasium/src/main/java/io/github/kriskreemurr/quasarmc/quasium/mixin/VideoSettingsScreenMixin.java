@@ -286,7 +286,15 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.player_shadows.tooltip")))
                 .width(150)
                 .build();
-        this.list.addSmall(playerShadows, null);
+        Button blockShadows = Button.builder(quasium$blockShadowsLabel(), button -> {
+                    QuasiumConfig.blockShadows = !QuasiumConfig.blockShadows;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$blockShadowsLabel());
+                })
+                .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.block_shadows.tooltip")))
+                .width(150)
+                .build();
+        this.list.addSmall(playerShadows, blockShadows);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -329,6 +337,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         return CommonComponents.optionNameValue(
                 Component.translatable("quasarmc_quasium.options.panorama_start"),
                 Component.translatable("quasarmc_quasium.options.blocks", QuasiumConfig.panoramaStart));
+    }
+
+    @Unique
+    private static Component quasium$blockShadowsLabel() {
+        return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.block_shadows"),
+                QuasiumConfig.blockShadows ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
     }
 
     @Unique

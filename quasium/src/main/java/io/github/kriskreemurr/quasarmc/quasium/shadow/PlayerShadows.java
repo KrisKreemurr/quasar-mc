@@ -92,6 +92,10 @@ public final class PlayerShadows {
     /** how dark a full shadow is (0 = none, 1 = black) */
     private static final float STRENGTH = 0.42f;
 
+    /** block shadows: the 1-bit block map around the camera */
+    private static final BlockShadowMap blocks = new BlockShadowMap();
+    private static boolean appliedThisFrame;
+
     private static FeatureRenderDispatcher dispatcher;
     private static RenderBuffers buffers;
     private static RenderPipeline pipeline;
@@ -191,6 +195,7 @@ public final class PlayerShadows {
         boolean drew = false;
         try {
             setFiguraExtraPass(true);
+            appliedThisFrame = false;
             casters = renderInner(main, withPlayerData);
             drew = casters > 0;
         } catch (Throwable t) {
@@ -201,7 +206,7 @@ public final class PlayerShadows {
         }
         // night, rain, Nether, under a roof: vanilla's blob comes back
         casting = drew ? java.util.Set.copyOf(castingNext) : java.util.Set.of();
-        stats(drew ? System.nanoTime() - t0 : 0, casters);
+        stats(appliedThisFrame ? System.nanoTime() - t0 : 0, casters);
     }
 
     /** @return casters drawn; 0 = nothing to draw */
@@ -281,10 +286,13 @@ public final class PlayerShadows {
         PoseStack pose = new PoseStack();
         double r2 = CASTER_RADIUS * CASTER_RADIUS;
         int casters = 0;
+        boolean blockOn = QuasiumConfig.blockShadows;
+        if (blockOn) blocks.update(level, cam);
         List<? extends Entity> players = level.players();
         for (Entity p : players) {
             if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r2) continue;
-            if (!seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
+            // without block shadows a player in shade would cast onto shaded ground; with them, the shadows merge
+            if (!blockOn && !seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
             EntityRenderState state = extract(mc, erd, p, partialTick);
             stripForShadowMap(state);
             // move the caster (in the shadow map only) to the nearest receiver pixel on the ground grid: the shadow then
@@ -298,13 +306,14 @@ public final class PlayerShadows {
             castingNext.add(p.getId());
             casters++;
         }
-        if (casters == 0) return 0;
+        if (casters == 0 && !blockOn) return 0;
 
         // --- draw the shadow map ----------------------------------------------------------------------------------
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
         ensureTarget(device, size);
         encoder.clearColorAndDepthTextures(color, new Vector4f(0f, 0f, 0f, 0f), depth, 0.0);
+        if (casters > 0) {
         GpuBufferSlice projSlice;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer pb = stack.calloc(64);
@@ -332,6 +341,7 @@ public final class PlayerShadows {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
+        } // casters > 0
 
         // --- player data (skin-pixel positions and true normals) from the main camera -----------------------------
         try {
@@ -374,6 +384,13 @@ public final class PlayerShadows {
             ub.putFloat(144, strength).putFloat(148, depthBias).putFloat(152, normalOffset).putFloat(156, softRadius);
             ub.putFloat(160, w).putFloat(164, h).putFloat(168, STYLE).putFloat(172, 1f / size);
             ub.putFloat(176, (float) sunX).putFloat(180, (float) sunY).putFloat(184, 0f).putFloat(188, 0f);
+            // block map: camera block corner relative to the map origin; w = block shadows on
+            ub.putFloat(192, (float) (Math.floor(cam.x) - blocks.originX()))
+                    .putFloat(196, (float) (Math.floor(cam.y) - blocks.originY()))
+                    .putFloat(200, (float) (Math.floor(cam.z) - blocks.originZ()))
+                    .putFloat(204, blockOn ? 1f : 0f);
+            GpuBufferSlice blockSolid = encoder.transientMemory().uploadGpu(blocks.solidBytes(), 256, GpuBuffer.USAGE_UNIFORM);
+            GpuBufferSlice blockLeaves = encoder.transientMemory().uploadGpu(blocks.leavesBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
             GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
             // colour only: the main depth image is read as a texture, so it must not be attached
@@ -383,11 +400,14 @@ public final class PlayerShadows {
                 pass.setUniform("ShadowDepth", depthView, sampler);
                 pass.setUniform("PlayerData", dataColorView, sampler);
                 pass.setUniform("PlayerDepth", dataDepthView, sampler);
+                pass.setUniform("BlockSolid", blockSolid);
+                pass.setUniform("BlockLeaves", blockLeaves);
                 pass.setUniform("ShadowUniforms", uniforms);
                 pass.setVertexBuffer(0, vertices);
                 pass.draw(6, 1, 0, 0);
             }
         }
+        appliedThisFrame = true;
         return casters;
     }
 
@@ -605,6 +625,8 @@ public final class PlayerShadows {
                         .withUniform("ShadowUniforms", UniformType.UNIFORM_BUFFER)
                         .withUniform("PlayerData", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("PlayerDepth", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("BlockSolid", UniformType.UNIFORM_BUFFER)
+                        .withUniform("BlockLeaves", UniformType.UNIFORM_BUFFER)
                         .build())
                 .withCull(false)
                 .withPolygonMode(PolygonMode.FILL)
