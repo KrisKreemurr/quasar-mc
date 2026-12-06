@@ -35,8 +35,5 @@ jobs:
           du -sh out; find out -type f | wc -l
       - name: Print
         run: |
-          NF=$(find / -name "neoforge-26.3.0.115-sources.jar" 2>/dev/null | head -1)
-          mkdir -p nf && cd nf && unzip -q -o "$NF" 'net/neoforged/neoforge/client/pipeline/*' && cd ..
-          for f in $(find nf -name "*.java"); do echo "=====$f"; cat "$f"; done
-          grep -rl "PipelineModifier" nf | head
-          unzip -l "$NF" | grep -iE "PipelineModifier|RegisterRenderPipelines|pipeline" | head -20
+          for c in com/mojang/renderpearl/api/GpuFormat com/mojang/renderpearl/api/pipeline/ColorTargetState 'com/mojang/renderpearl/api/pipeline/ColorTargetState$WriteMask' com/mojang/renderpearl/api/pipeline/DepthStencilState com/mojang/renderpearl/api/pipeline/CompareOp com/mojang/renderpearl/api/pipeline/ShaderType com/mojang/renderpearl/api/pipeline/BlendFunction com/mojang/renderpearl/api/pipeline/BlendFactor; do echo "=====$c"; javap -p -cp bin "$c" 2>&1 | grep -v "lambda" | head -90; done
+          echo "=====ENTITY_SNIPPET"; javap -c -p -cp bin net/minecraft/client/renderer/RenderPipelines | grep -n -A40 "ENTITY_SNIPPET:" | head -5
