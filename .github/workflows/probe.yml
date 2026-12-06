@@ -35,7 +35,8 @@ jobs:
           du -sh out; find out -type f | wc -l
       - name: Print
         run: |
-          grep -iE "renderpearl/(api/commands|frontend|api/pipeline)" out/classes.txt | head -80
-          echo "=====JAVAP====="
-          cat out/javap.txt
-          for c in $(grep -iE "renderpearl/frontend/.*RenderPass|feature/FeatureRenderDispatcher\$PreparedFrame|renderer/RenderPipelines$" out/classes.txt); do echo "=====$c"; javap -p -cp bin "$c" 2>&1 | head -120; done
+          NF=$(find / -name "neoforge-26.3.0.115-sources.jar" 2>/dev/null | head -1)
+          mkdir -p nf && cd nf && unzip -q -o "$NF" 'net/neoforged/neoforge/client/pipeline/*' && cd ..
+          for f in $(find nf -name "*.java"); do echo "=====$f"; cat "$f"; done
+          grep -rl "PipelineModifier" nf | head
+          unzip -l "$NF" | grep -iE "PipelineModifier|RegisterRenderPipelines|pipeline" | head -20
