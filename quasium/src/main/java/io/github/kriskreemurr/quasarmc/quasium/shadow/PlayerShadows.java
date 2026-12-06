@@ -225,7 +225,12 @@ public final class PlayerShadows {
             if (!seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
             EntityRenderState state = extract(mc, erd, p, partialTick);
             stripForShadowMap(state);
-            erd.submit(state, sunCam, state.x - center.x, state.y - center.y, state.z - center.z, pose, storage);
+            // move the caster (in the shadow map only) to the nearest receiver pixel on the ground grid: the shadow then
+            // slides as one rigid shape in whole pixels instead of re-rasterizing at a fresh sub-pixel offset every
+            // frame, which made its outline "boil" while moving. At most half a pixel (1/64 block at 32x).
+            double gx = Math.round(state.x * texelsPerBlock) / (double) texelsPerBlock;
+            double gz = Math.round(state.z * texelsPerBlock) / (double) texelsPerBlock;
+            erd.submit(state, sunCam, gx - center.x, state.y - center.y, gz - center.z, pose, storage);
             castingNext.add(p.getId());
             casters++;
         }
