@@ -15,6 +15,7 @@ layout(std140) uniform ShadowUniforms
     vec4 uCamFrac;        // xyz = camera position minus its block corner, w = texture pixels per block (16 / 32)
     vec4 uParams;         // x = strength, y = depth bias, z = normal offset (blocks)
     vec4 uScreen;         // xy = screen size in pixels
+    vec4 uSun;            // xyz = direction towards the sun
 };
 
 layout(location = 0) in vec2 vNdc;
@@ -76,6 +77,10 @@ void main()
         tv = (axis.z > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)) * quarter;
     }
     vec3 ps = q - uCamFrac.xyz + nrm * uParams.z;
+
+    // surfaces turned away from the sun (or only grazed by it) get no sunlight to block: the model and block shading
+    // already darken them, and a depth test that skims along them splits them into half-lit diagonals
+    if (dot(nrm, uSun.xyz) < 0.08) discard;
 
     // coverage: four points across the texture pixel, shadowed when at least two are. One point flickers whenever a
     // caster's edge passes right through it; a vote over the pixel's area holds steady.

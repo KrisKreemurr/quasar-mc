@@ -267,6 +267,7 @@ public final class PlayerShadows {
             ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
             ub.putFloat(144, strength).putFloat(148, depthBias).putFloat(152, normalOffset).putFloat(156, 0f);
             ub.putFloat(160, w).putFloat(164, h).putFloat(168, 0f).putFloat(172, 0f);
+            ub.putFloat(176, (float) sunX).putFloat(180, (float) sunY).putFloat(184, 0f).putFloat(188, 0f);
             GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
             GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
             // colour only: the main depth image is read as a texture, so it must not be attached
