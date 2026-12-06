@@ -1,0 +1,39 @@
+name: Probe
+on:
+  push:
+    branches: [probe/renderpearl]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '25', distribution: 'temurin' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew :quasium:compileJava --no-configuration-cache -q || true
+      - name: Find jars
+        run: |
+          find / -name "*.jar" 2>/dev/null | grep -iE "neoforge-26|minecraft-client|merged|sources" | grep -v "/proc/" | head -40
+      - name: Collect sources
+        run: |
+          set -x
+          SRC=$(find / -name "*.jar" 2>/dev/null | grep -iE "neoforge-26.*sources\.jar|minecraft.*sources\.jar" | head -1)
+          BIN=$(find / -name "*.jar" 2>/dev/null | grep -iE "neoforge-26.*merged\.jar|neoforge-26.3.0.115\.jar|minecraft-client-patched.*\.jar" | grep -v sources | head -1)
+          echo "SRC=$SRC BIN=$BIN"
+          mkdir -p out
+          if [ -n "$SRC" ]; then
+            cd out && unzip -q -o "$SRC" 'com/mojang/renderpearl/*' 'com/mojang/blaze3d/*' 'net/minecraft/client/renderer/*' -x '*/models/*' || true; cd ..
+          fi
+          if [ -n "$BIN" ]; then
+            mkdir -p bin && cd bin && unzip -q -o "$BIN" 'com/mojang/renderpearl/*' 'com/mojang/blaze3d/systems/*' 'net/minecraft/client/renderer/RenderPipelines*' 'net/minecraft/client/renderer/feature/*' 'net/minecraft/client/renderer/rendertype/*' 'net/minecraft/client/renderer/RenderType*' || true; cd ..
+            find bin -name "*.class" | sed 's/^bin\///; s/\.class$//' > out/classes.txt
+            for c in com/mojang/renderpearl/api/commands/RenderPass com/mojang/renderpearl/api/pipeline/RenderPipeline 'com/mojang/renderpearl/api/pipeline/RenderPipeline$Builder' com/mojang/renderpearl/api/pipeline/BindGroupLayout com/mojang/blaze3d/systems/RenderSystem; do
+              javap -p -cp bin "$c" >> out/javap.txt 2>&1 || true
+            done
+          fi
+          du -sh out; find out -type f | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-out
+          path: out
+          retention-days: 1
