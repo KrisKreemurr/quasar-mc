@@ -32,12 +32,13 @@ public class LevelRendererMixin {
     @Inject(method = "render", at = @At("HEAD"))
     private void quasium$captureCamera(CallbackInfo ci, @Local(argsOnly = true) CameraRenderState camera) {
         QuasiumState.beginFrame(camera.pos);
+        io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.beginFrame(camera);
     }
 
-    /** Player shadows: after the whole world is drawn, before the hand and HUD. */
+    /** Player shadows (fallback, or with self-shadows): after the whole world is drawn, before the hand and HUD. */
     @Inject(method = "render", at = @At("TAIL"))
     private void quasium$playerShadows(CallbackInfo ci, @Local(argsOnly = true) CameraRenderState camera) {
-        io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.render(camera);
+        io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.endOfWorld(camera);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

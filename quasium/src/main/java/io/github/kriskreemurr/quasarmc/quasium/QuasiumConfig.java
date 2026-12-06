@@ -38,6 +38,8 @@ public final class QuasiumConfig {
     public static volatile int playerShadows = 32;
     /** Shadow edge style: 0 pixel, 1 smooth pixel, 2 hard, 3 soft. */
     public static volatile int shadowStyle = 0;
+    /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */
+    public static volatile boolean selfShadows = false;
 
     /** Colour grading (percent). Saturation 0..200 (100 = unchanged), contrast 50..150 (100 = unchanged),
      * whiteness 0..100 (50 = unchanged; higher = bright colours reach white sooner). */
@@ -77,6 +79,7 @@ public final class QuasiumConfig {
             panoramaStart = Integer.parseInt(p.getProperty("panoramaStart", "512"));
             playerShadows = Integer.parseInt(p.getProperty("playerShadows", "32"));
             if (playerShadows != 0 && playerShadows != 16) playerShadows = 32;
+            selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
             shadowStyle = clamp(Integer.parseInt(p.getProperty("shadowStyle", "0")), 0, 3);
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "100")), 0, 200);
             contrast = clamp(Integer.parseInt(p.getProperty("contrast", "100")), 50, 150);
@@ -100,6 +103,7 @@ public final class QuasiumConfig {
         p.setProperty("panoramaStart", Integer.toString(panoramaStart));
         p.setProperty("playerShadows", Integer.toString(playerShadows));
         p.setProperty("shadowStyle", Integer.toString(shadowStyle));
+        p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("saturation", Integer.toString(saturation));
         p.setProperty("contrast", Integer.toString(contrast));
         p.setProperty("whiteness", Integer.toString(whiteness));

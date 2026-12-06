@@ -99,6 +99,7 @@ public final class PlayerShadows {
     private static GpuTexture dataColor, dataDepth;
     private static GpuTextureView dataColorView, dataDepthView;
     private static int dataW, dataH;
+    private static boolean dataCleared;
     private static GpuTexture color, depth;
     private static GpuTextureView colorView, depthView;
     private static int mapSize;
@@ -124,15 +125,68 @@ public final class PlayerShadows {
         return line;
     }
 
-    /** Called at the end of LevelRenderer.render: the whole world is drawn, the hand and HUD are not. */
-    public static void render(CameraRenderState main) {
+    // --- where in the frame ---------------------------------------------------------------------------------------
+    // Without self-shadows the shadows are applied right after the opaque terrain (Quasar Meshelium's after-opaque
+    // hook), before entities, water and weather: players are then drawn over them and never shadow themselves, and
+    // no player data pass is needed. With self-shadows (or without Quasar Meshelium) they are applied at the end of
+    // the world pass instead, with the player data pass.
+    private static CameraRenderState frameCamera;
+    private static boolean doneThisFrame;
+    private static java.lang.reflect.Field afterOpaqueField;
+    private static boolean hookLooked;
+
+    private static final class AfterOpaque implements Runnable {
+        final Runnable previous;
+        AfterOpaque(Runnable previous) { this.previous = previous; }
+        @Override public void run() {
+            // shadows first: portal pictures pasted afterwards must not be darkened by the main view's depth
+            if (!QuasiumConfig.selfShadows && frameCamera != null && !doneThisFrame) {
+                doneThisFrame = true;
+                render(frameCamera, false);
+            }
+            if (previous != null) previous.run();
+        }
+    }
+
+    /** LevelRenderer.render HEAD: remember the camera and keep our after-opaque hook installed (chained in front of
+     *  whatever else uses it, e.g. Quasar Portals, which may set it after us). */
+    public static void beginFrame(CameraRenderState camera) {
+        frameCamera = camera;
+        doneThisFrame = false;
+        if (!hookLooked) {
+            hookLooked = true;
+            try {
+                afterOpaqueField = Class.forName("com.deds.meshelium.quasar.QuasarPortalHook", true,
+                        PlayerShadows.class.getClassLoader()).getField("afterOpaque");
+            } catch (Throwable ignored) {
+                afterOpaqueField = null; // no Quasar Meshelium: shadows run at the end of the world pass
+            }
+        }
+        if (afterOpaqueField == null) return;
+        try {
+            Object current = afterOpaqueField.get(null);
+            if (!(current instanceof AfterOpaque)) afterOpaqueField.set(null, new AfterOpaque((Runnable) current));
+        } catch (Throwable t) {
+            afterOpaqueField = null;
+        }
+    }
+
+    /** LevelRenderer.render TAIL: the whole world is drawn, the hand and HUD are not. */
+    public static void endOfWorld(CameraRenderState camera) {
+        if (doneThisFrame) return;
+        doneThisFrame = true;
+        // self-shadows need the players in the depth image, so they always run here; so does the no-Meshelium case
+        render(camera, QuasiumConfig.selfShadows);
+    }
+
+    private static void render(CameraRenderState main, boolean withPlayerData) {
         long t0 = System.nanoTime();
         castingNext.clear();
         int casters = 0;
         boolean drew = false;
         try {
             setFiguraExtraPass(true);
-            casters = renderInner(main);
+            casters = renderInner(main, withPlayerData);
             drew = casters > 0;
         } catch (Throwable t) {
             failed = true;
@@ -146,7 +200,7 @@ public final class PlayerShadows {
     }
 
     /** @return casters drawn; 0 = nothing to draw */
-    private static int renderInner(CameraRenderState main) {
+    private static int renderInner(CameraRenderState main, boolean withPlayerData) {
         int texelsPerBlock = QuasiumConfig.playerShadows;
         if (failed || texelsPerBlock <= 0) return 0;
         Minecraft mc = Minecraft.getInstance();
@@ -275,7 +329,17 @@ public final class PlayerShadows {
 
         // --- player data (skin-pixel positions and true normals) from the main camera -----------------------------
         try {
-            drawPlayerData(mc, erd, level, main, cam, partialTick, w, h, device, encoder);
+            if (withPlayerData) {
+                drawPlayerData(mc, erd, level, main, cam, partialTick, w, h, device, encoder);
+                dataCleared = false;
+            } else {
+                // the apply pass still binds the data images: keep them empty (cleared once, not every frame)
+                ensureData(device, w, h);
+                if (!dataCleared) {
+                    encoder.clearColorAndDepthTextures(dataColor, new Vector4f(0f, 0f, 0f, 0f), dataDepth, 0.0);
+                    dataCleared = true;
+                }
+            }
         } finally {
             buffers.endFrame();
         }
@@ -420,6 +484,7 @@ public final class PlayerShadows {
         dataDepthView = device.createTextureView(dataDepth);
         dataW = w;
         dataH = h;
+        dataCleared = false;
     }
 
     /** whether sunlight reaches {@code eye}: a short march towards the sun through solid blocks and leaves */
