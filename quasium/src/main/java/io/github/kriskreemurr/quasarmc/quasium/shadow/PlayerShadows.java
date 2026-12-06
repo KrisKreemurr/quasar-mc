@@ -77,11 +77,13 @@ import java.util.OptionalDouble;
  */
 public final class PlayerShadows {
     /** blocks across the shadow map (centred on the camera) */
-    private static final float COVERAGE = 32f;
+    private static final float COVERAGE = 64f;
     /** players farther than this from the camera cast no shadow */
     private static final double CASTER_RADIUS = 14.0;
     /** blocks in front of / behind the shadow map centre along the sun direction */
-    private static final float DEPTH_RANGE = 128f;
+    private static final float DEPTH_RANGE = 96f;
+    /** the sun camera sits this far towards the sun from the map centre (terrain culling looks from a point) */
+    private static final double SUN_DISTANCE = 128.0;
     /**
      * Edge style (shader): 0 pixel, 1 smooth pixel, 2 hard, 3 soft. Hard was picked after comparing all four in game
      * (the pixel styles popped pixel by pixel in motion); the others stay in the shader for experiments.
@@ -255,11 +257,15 @@ public final class PlayerShadows {
                 right.z * cr + up.z * cu + back.z * cb);
         float half = COVERAGE * 0.5f;
         // reverse-Z orthographic: nearest to the sun = 1, farthest = 0 (near/far swapped on purpose)
-        Matrix4f proj = new Matrix4f().setOrtho(-half, half, -half, half, DEPTH_RANGE, -DEPTH_RANGE, true);
+        Matrix4f proj = new Matrix4f().setOrtho(-half, half, -half, half,
+                (float) SUN_DISTANCE + DEPTH_RANGE, (float) SUN_DISTANCE - DEPTH_RANGE, true);
+        // the camera itself sits far towards the sun: Meshelium culls terrain faces by the camera's position, and a
+        // camera at the map centre would drop sun-facing faces of terrain on the far side (light leaks)
+        Vec3 sunPos = center.add(sunX * SUN_DISTANCE, sunY * SUN_DISTANCE, 0.0);
 
         CameraRenderState sunCam = new CameraRenderState();
-        sunCam.pos = center;
-        sunCam.blockPos = BlockPos.containing(center);
+        sunCam.pos = sunPos;
+        sunCam.blockPos = BlockPos.containing(sunPos);
         sunCam.initialized = true;
         sunCam.xRot = main.xRot;
         sunCam.yRot = main.yRot;
@@ -272,7 +278,7 @@ public final class PlayerShadows {
         sunCam.viewRotationMatrix = view;
         sunCam.projectionMatrix = proj;
         Frustum frustum = new Frustum(view, proj);
-        frustum.prepare(center.x, center.y, center.z);
+        frustum.prepare(sunPos.x, sunPos.y, sunPos.z);
         sunCam.cullFrustum = frustum;
 
         // --- casters ----------------------------------------------------------------------------------------------
@@ -302,7 +308,7 @@ public final class PlayerShadows {
             boolean grid = STYLE <= 1;
             double gx = grid ? Math.round(state.x * texelsPerBlock) / (double) texelsPerBlock : state.x;
             double gz = grid ? Math.round(state.z * texelsPerBlock) / (double) texelsPerBlock : state.z;
-            erd.submit(state, sunCam, gx - center.x, state.y - center.y, gz - center.z, pose, storage);
+            erd.submit(state, sunCam, gx - sunPos.x, state.y - sunPos.y, gz - sunPos.z, pose, storage);
             castingNext.add(p.getId());
             casters++;
         }
@@ -313,7 +319,7 @@ public final class PlayerShadows {
         CommandEncoder encoder = device.createCommandEncoder();
         ensureTarget(device, size);
         encoder.clearColorAndDepthTextures(color, new Vector4f(0f, 0f, 0f, 0f), depth, 0.0);
-        if (casters > 0) {
+        if (casters > 0 || blockOn) {
         GpuBufferSlice projSlice;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer pb = stack.calloc(64);
@@ -326,6 +332,9 @@ public final class PlayerShadows {
         try {
             RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
             modelView.set(view);
+            // block shadows: the resident terrain (Quasar Meshelium) drawn from the sun into the same map
+            if (blockOn) drawTerrain(sunCam, size);
+            if (casters > 0) {
             FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
             try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow map", colorView,
                     Optional.empty(), depthView, OptionalDouble.empty())) {
@@ -337,11 +346,12 @@ public final class PlayerShadows {
             } finally {
                 frame.close();
             }
+            }
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
-        } // casters > 0
+        } // casters > 0 || blockOn
 
         // --- player data (skin-pixel positions and true normals) from the main camera -----------------------------
         try {
@@ -363,7 +373,7 @@ public final class PlayerShadows {
         // --- apply to the screen ----------------------------------------------------------------------------------
         // camera-relative world position -> shadow-map clip space
         Matrix4f shadowViewProj = new Matrix4f(proj).mul(view)
-                .translate((float) (cam.x - center.x), (float) (cam.y - center.y), (float) (cam.z - center.z));
+                .translate((float) (cam.x - sunPos.x), (float) (cam.y - sunPos.y), (float) (cam.z - sunPos.z));
         Matrix4f invViewProj = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
         float fx = (float) (cam.x - Math.floor(cam.x));
         float fy = (float) (cam.y - Math.floor(cam.y));
@@ -512,6 +522,46 @@ public final class PlayerShadows {
         dataW = w;
         dataH = h;
         dataCleared = false;
+    }
+
+    // Quasar Meshelium's portal-view hook: draws the resident opaque terrain from any camera
+    private static java.lang.reflect.Method drawTerrainMethod;
+    private static java.lang.reflect.Field renderDistanceField;
+    private static boolean terrainLooked;
+    static int lastTerrainSections;
+
+    private static void drawTerrain(CameraRenderState sunCam, int size) {
+        if (!terrainLooked) {
+            terrainLooked = true;
+            try {
+                Class<?> hook = Class.forName("com.deds.meshelium.quasar.QuasarPortalHook", true,
+                        PlayerShadows.class.getClassLoader());
+                drawTerrainMethod = hook.getMethod("drawTerrain", CameraRenderState.class, GpuTextureView.class,
+                        GpuTextureView.class, int.class, int.class);
+                renderDistanceField = hook.getField("portalRenderDistance");
+            } catch (Throwable t) {
+                drawTerrainMethod = null;
+                Quasium.LOGGER.info("[Quasium] block shadows need Quasar Meshelium's terrain hook ({})", t.toString());
+            }
+        }
+        if (drawTerrainMethod == null) return;
+        int previous = Integer.MAX_VALUE;
+        try {
+            // the sun camera sits SUN_DISTANCE away: reach back over the map (horizontal sections around the camera)
+            if (renderDistanceField != null) {
+                previous = renderDistanceField.getInt(null);
+                renderDistanceField.setInt(null, (int) Math.ceil((SUN_DISTANCE + COVERAGE) / 16.0) + 1);
+            }
+            drawTerrainMethod.invoke(null, sunCam, colorView, depthView, size, size);
+        } catch (Throwable t) {
+            drawTerrainMethod = null;
+            Quasium.LOGGER.warn("[Quasium] block shadows: terrain draw failed, turned off ({})", t.toString());
+        } finally {
+            try {
+                if (renderDistanceField != null) renderDistanceField.setInt(null, previous);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     /** whether sunlight reaches {@code eye}: a short march towards the sun through solid blocks and leaves */

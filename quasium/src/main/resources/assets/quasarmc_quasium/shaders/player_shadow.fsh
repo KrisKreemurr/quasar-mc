@@ -66,36 +66,18 @@ bool mapBit(bool roofLayer, ivec3 c)
     return (word & bit) != 0u;
 }
 
-// 1 when a block lies between pos (camera-relative) and the sun, faded out towards the edge of the map
-float blockShadow(vec3 pos)
+// caves and roofs: something solid straight above (leaves don't count, so tree shade still shows). Vanilla's sky light
+// already darkens those, and the terrain in the shadow map would darken them a second time.
+bool underRoof(vec3 pos)
 {
-    if (uMap.w < 0.5) return 0.0;
-    float dist = length(pos.xz);
-    float fade = 1.0 - smoothstep(18.0, 24.0, dist);
-    if (fade <= 0.0) return 0.0;
+    if (uMap.w < 0.5) return false;
     vec3 local = pos + uCamFrac.xyz + uMap.xyz; // map coordinates in blocks
     ivec3 cell = ivec3(floor(local));
-    // caves and roofs: something solid straight above (leaves don't count, so tree shade still shows) - vanilla's
-    // sky light already darkens those, and a ray to the sun would always hit rock there
     int top = int(uMap2.x);
-    if (top < 0 || cell.y > top) return 0.0; // nothing above this point can block the sun
     for (int k = 1; k <= 24 && cell.y + k <= top; k++) {
-        if (mapBit(true, cell + ivec3(0, k, 0))) return 0.0;
+        if (mapBit(true, cell + ivec3(0, k, 0))) return true;
     }
-    vec3 dir = vec3(uSun.x, uSun.y, 1e-5);
-    vec3 st = sign(dir);
-    vec3 tDelta = abs(1.0 / dir);
-    vec3 tMax = (vec3(cell) + max(st, vec3(0.0)) - local) / dir;
-    ivec3 istep = ivec3(st);
-    for (int i = 0; i < 128; i++) {
-        if (tMax.x < tMax.y && tMax.x < tMax.z) { cell.x += istep.x; tMax.x += tDelta.x; }
-        else if (tMax.y < tMax.z) { cell.y += istep.y; tMax.y += tDelta.y; }
-        else { cell.z += istep.z; tMax.z += tDelta.z; }
-        // the sun is always above the horizon here: once the ray climbs past the tallest block, nothing can block it
-        if (cell.y > top || any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, ivec3(64)))) return 0.0;
-        if (mapBit(false, cell)) return fade;
-    }
-    return 0.0;
+    return false;
 }
 
 bool inShadow(vec3 pos)
@@ -243,8 +225,9 @@ void main()
         cov = coverage(p + nrm * uParams.z, style == 0 ? 0 : 1, 0.0);
         if (style == 0) cov = cov >= 0.5 ? 1.0 : 0.0;
     }
-    // block shadows: from just off the surface, so the receiving block itself is not hit
-    if (cov < 1.0) cov = max(cov, blockShadow(p + nrm * 0.02));
+    // block shadows come from the terrain in the shadow map: none indoors / in caves, and faded before the map's edge
+    if (cov > 0.0 && underRoof(p + nrm * 0.02)) discard;
+    if (uMap.w > 0.5) cov *= 1.0 - smoothstep(24.0, 30.0, length(p.xz));
     if (cov <= 0.0) discard;
     fragColor = vec4(0.0, 0.0, 0.0, uParams.x * cov);
 }
