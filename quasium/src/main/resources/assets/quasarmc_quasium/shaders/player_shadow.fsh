@@ -15,8 +15,8 @@ layout(std140) uniform ShadowUniforms
     mat4 uInvViewProj;    // inverse(main projection * view rotation): clip space -> camera-relative world
     mat4 uShadowViewProj; // camera-relative world -> shadow-map clip space (orthographic, reverse-Z)
     vec4 uCamFrac;        // xyz = camera position minus its block corner, w = texture pixels per block (16 / 32)
-    vec4 uParams;         // x = strength, y = depth bias, z = normal offset (blocks)
-    vec4 uScreen;         // xy = screen size in pixels
+    vec4 uParams;         // x = strength, y = depth bias, z = normal offset (blocks), w = soft radius (shadow-map uv)
+    vec4 uScreen;         // xy = screen size in pixels, z = style (0 pixel, 1 smooth pixel, 2 hard, 3 soft), w = 1 / map size
     vec4 uSun;            // xyz = direction towards the sun
 };
 
@@ -60,6 +60,47 @@ bool inShadow(vec3 pos)
     return textureLod(ShadowDepth, uv, 0.0).r > sn.z + uParams.y;
 }
 
+const vec2 POISSON[12] = vec2[](
+    vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
+    vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893),
+    vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
+
+// fraction of the area around pos that is in shadow, sampled in the shadow map:
+// mode 0 = 2x2 at half-pixel offsets (hard edge, steady), 1 = 3x3 one map pixel apart, 2 = 12-tap disc of radius r
+float coverage(vec3 pos, int mode, float r)
+{
+    vec4 sc = uShadowViewProj * vec4(pos, 1.0);
+    vec3 sn = sc.xyz / sc.w;
+    if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) return 0.0;
+    vec2 uv = 0.5 + 0.5 * sn.xy * gFlip;
+    float ref = sn.z + uParams.y;
+    float t = uScreen.w;
+    float hits = 0.0;
+    float n = 0.0;
+    if (mode == 0) {
+        for (int i = 0; i < 4; i++) {
+            vec2 o = vec2((i & 1) == 0 ? -0.5 : 0.5, (i & 2) == 0 ? -0.5 : 0.5) * t;
+            hits += textureLod(ShadowDepth, uv + o, 0.0).r > ref ? 1.0 : 0.0;
+            n += 1.0;
+        }
+    } else if (mode == 1) {
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+                hits += textureLod(ShadowDepth, uv + vec2(x, y) * t, 0.0).r > ref ? 1.0 : 0.0;
+                n += 1.0;
+            }
+        }
+    } else {
+        // a wider disc softens more; the reference is pushed back a little so the wide taps do not self-shadow
+        float softRef = ref + uParams.y * 2.0;
+        for (int i = 0; i < 12; i++) {
+            hits += textureLod(ShadowDepth, uv + POISSON[i] * r, 0.0).r > softRef ? 1.0 : 0.0;
+            n += 1.0;
+        }
+    }
+    return hits / n;
+}
+
 void main()
 {
     // derivatives first (before any discard): one pixel step in clip space, and which way clip-space y runs on screen
@@ -75,11 +116,21 @@ void main()
     // players: their own skin-pixel centres and true normals (where the visible surface is the one in the data)
     vec4 pdata = texelFetch(PlayerData, px, 0);
     float pdepth = texelFetch(PlayerDepth, px, 0).r;
+    int style = int(uScreen.z + 0.5);
     if (pdata.w > 0.5 && abs(pdepth - d) <= max(1e-7, d * 1e-4)) {
         vec3 pn = unpackNormal(pdata.w);
         if (dot(pn, uSun.xyz) < 0.08) discard;
-        if (!inShadow(pdata.xyz + pn * uParams.z)) discard;
-        fragColor = vec4(0.0, 0.0, 0.0, uParams.x);
+        float cov;
+        if (style == 0) {
+            cov = inShadow(pdata.xyz + pn * uParams.z) ? 1.0 : 0.0;          // skin-pixel centre, on or off
+        } else if (style == 1) {
+            cov = coverage(pdata.xyz + pn * uParams.z, 1, 0.0);              // skin-pixel centre, shaded edge
+        } else {
+            vec3 raw = worldAt(px, vNdc) + pn * uParams.z;                    // true surface point, not grid-locked
+            cov = coverage(raw, style == 2 ? 0 : 2, uParams.w);
+        }
+        if (cov <= 0.0) discard;
+        fragColor = vec4(0.0, 0.0, 0.0, uParams.x * cov);
         return;
     }
 
@@ -96,41 +147,54 @@ void main()
     nrm = normalize(nrm);
     if (dot(nrm, p) > 0.0) nrm = -nrm; // face the camera (which sits at the origin)
 
-    // snap to the texture-pixel grid of the face. Block faces are axis-aligned, but a normal rebuilt from depth is
-    // noisy at grazing angles, so take the nearest axis whenever it clearly leads (a strict test left unsnapped pixels
-    // that showed as fine streaks along shadow edges), and use that clean axis for the offset too.
+    // the face's axis: block faces are axis-aligned, but a normal rebuilt from depth is noisy at grazing angles, so take
+    // the nearest axis whenever it clearly leads, and use that clean axis for the offset too
     vec3 an = abs(nrm);
-    vec3 q = p + uCamFrac.xyz;
     float lead = max(an.x, max(an.y, an.z));
-    vec3 tu = vec3(0.0), tv = vec3(0.0); // the face's two in-plane axes, a quarter texture pixel long
+    vec3 axis = vec3(0.0);
     if (lead > 0.75) {
-        vec3 axis = an.x >= an.y && an.x >= an.z ? vec3(1.0, 0.0, 0.0)
-                  : (an.y >= an.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
-        q = snapAxes(q, not(bvec3(axis)), uCamFrac.w);
+        axis = an.x >= an.y && an.x >= an.z ? vec3(1.0, 0.0, 0.0)
+             : (an.y >= an.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
         nrm = axis * sign(dot(nrm, axis));
-        float quarter = 0.25 / uCamFrac.w;
-        tu = (axis.x > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)) * quarter;
-        tv = (axis.z > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)) * quarter;
     }
-    vec3 ps = q - uCamFrac.xyz + nrm * uParams.z;
-
     // surfaces turned away from the sun (or only grazed by it) get no sunlight to block: the model and block shading
     // already darken them, and a depth test that skims along them splits them into half-lit diagonals
     if (dot(nrm, uSun.xyz) < 0.08) discard;
 
-    // coverage: four points across the texture pixel, shadowed when at least two are. One point flickers whenever a
-    // caster's edge passes right through it; a vote over the pixel's area holds steady.
-    int hits = 0;
-    int samples = 0;
-    for (int i = 0; i < 4; i++) {
-        vec3 o = ((i & 1) == 0 ? -tu : tu) + ((i & 2) == 0 ? -tv : tv);
-        vec4 sc = uShadowViewProj * vec4(ps + o, 1.0);
-        vec3 sn = sc.xyz / sc.w;
-        if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) continue;
-        samples++;
-        if (inShadow(ps + o)) hits++;
+    float cov;
+    if (style >= 2) {
+        // hard / soft: the true surface point, not locked to the texture grid
+        cov = coverage(p + nrm * uParams.z, style == 2 ? 0 : 2, uParams.w);
+    } else if (lead > 0.75) {
+        // pixel styles: the centre of the texture pixel this point lies on, sampled across that pixel's area
+        vec3 q = snapAxes(p + uCamFrac.xyz, not(bvec3(axis)), uCamFrac.w) - uCamFrac.xyz + nrm * uParams.z;
+        vec3 tu = (axis.x > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)) / uCamFrac.w;
+        vec3 tv = (axis.z > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)) / uCamFrac.w;
+        float hits = 0.0;
+        float n = 0.0;
+        if (style == 0) {
+            // four points at a quarter pixel: shadowed when at least two are (one point flickers on caster edges)
+            for (int i = 0; i < 4; i++) {
+                vec3 o = (((i & 1) == 0 ? -0.25 : 0.25) * tu) + (((i & 2) == 0 ? -0.25 : 0.25) * tv);
+                hits += inShadow(q + o) ? 1.0 : 0.0;
+                n += 1.0;
+            }
+            cov = hits * 2.0 >= n ? 1.0 : 0.0;
+        } else {
+            // smooth pixel: 3x3 points across the pixel, darkness = how much of the pixel is covered
+            for (int y = -1; y <= 1; y++) {
+                for (int x = -1; x <= 1; x++) {
+                    hits += inShadow(q + (float(x) * tu + float(y) * tv) / 3.0) ? 1.0 : 0.0;
+                    n += 1.0;
+                }
+            }
+            cov = hits / n;
+        }
+    } else {
+        // not a block face (curved or turned surface): no grid to snap to
+        cov = coverage(p + nrm * uParams.z, style == 0 ? 0 : 1, 0.0);
+        if (style == 0) cov = cov >= 0.5 ? 1.0 : 0.0;
     }
-    if (samples == 0 || hits * 2 < max(samples, 2)) discard;
-
-    fragColor = vec4(0.0, 0.0, 0.0, uParams.x);
+    if (cov <= 0.0) discard;
+    fragColor = vec4(0.0, 0.0, 0.0, uParams.x * cov);
 }

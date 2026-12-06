@@ -290,7 +290,15 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.player_shadows.tooltip")))
                 .width(150)
                 .build();
-        this.list.addSmall(playerShadows, null);
+        Button shadowStyle = Button.builder(quasium$shadowStyleLabel(), button -> {
+                    QuasiumConfig.shadowStyle = (QuasiumConfig.shadowStyle + 1) % 4;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$shadowStyleLabel());
+                })
+                .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.shadow_style.tooltip")))
+                .width(150)
+                .build();
+        this.list.addSmall(playerShadows, shadowStyle);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -333,6 +341,13 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         return CommonComponents.optionNameValue(
                 Component.translatable("quasarmc_quasium.options.panorama_start"),
                 Component.translatable("quasarmc_quasium.options.blocks", QuasiumConfig.panoramaStart));
+    }
+
+    @Unique
+    private static Component quasium$shadowStyleLabel() {
+        String[] keys = {"pixel", "smooth_pixel", "hard", "soft"};
+        return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.shadow_style"),
+                Component.translatable("quasarmc_quasium.options.shadow_style." + keys[QuasiumConfig.shadowStyle]));
     }
 
     @Unique

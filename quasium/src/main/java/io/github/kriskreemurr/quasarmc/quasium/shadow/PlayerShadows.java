@@ -82,6 +82,8 @@ public final class PlayerShadows {
     private static final double CASTER_RADIUS = 14.0;
     /** blocks in front of / behind the shadow map centre along the sun direction */
     private static final float DEPTH_RANGE = 128f;
+    /** Soft style: how far the edge blurs (blocks) */
+    private static final float SOFT_RADIUS = 0.12f;
     /** how dark a full shadow is (0 = none, 1 = black) */
     private static final float STRENGTH = 0.42f;
 
@@ -228,8 +230,10 @@ public final class PlayerShadows {
             // move the caster (in the shadow map only) to the nearest receiver pixel on the ground grid: the shadow then
             // slides as one rigid shape in whole pixels instead of re-rasterizing at a fresh sub-pixel offset every
             // frame, which made its outline "boil" while moving. At most half a pixel (1/64 block at 32x).
-            double gx = Math.round(state.x * texelsPerBlock) / (double) texelsPerBlock;
-            double gz = Math.round(state.z * texelsPerBlock) / (double) texelsPerBlock;
+            // (pixel styles only: hard and soft shadows follow the player smoothly)
+            boolean grid = QuasiumConfig.shadowStyle <= 1;
+            double gx = grid ? Math.round(state.x * texelsPerBlock) / (double) texelsPerBlock : state.x;
+            double gz = grid ? Math.round(state.z * texelsPerBlock) / (double) texelsPerBlock : state.z;
             erd.submit(state, sunCam, gx - center.x, state.y - center.y, gz - center.z, pose, storage);
             castingNext.add(p.getId());
             casters++;
@@ -296,8 +300,9 @@ public final class PlayerShadows {
             invViewProj.get(0, ub);
             shadowViewProj.get(64, ub);
             ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
-            ub.putFloat(144, strength).putFloat(148, depthBias).putFloat(152, normalOffset).putFloat(156, 0f);
-            ub.putFloat(160, w).putFloat(164, h).putFloat(168, 0f).putFloat(172, 0f);
+            float softRadius = SOFT_RADIUS / COVERAGE; // in shadow-map uv (the map spans COVERAGE blocks)
+            ub.putFloat(144, strength).putFloat(148, depthBias).putFloat(152, normalOffset).putFloat(156, softRadius);
+            ub.putFloat(160, w).putFloat(164, h).putFloat(168, QuasiumConfig.shadowStyle).putFloat(172, 1f / size);
             ub.putFloat(176, (float) sunX).putFloat(180, (float) sunY).putFloat(184, 0f).putFloat(188, 0f);
             GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
             GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
@@ -553,8 +558,9 @@ public final class PlayerShadows {
         } else if (failed) {
             line = "Player shadows: failed (see log)";
         } else {
-            line = String.format("Player shadows: %dx, %.1f casters, CPU %.3f ms",
-                    QuasiumConfig.playerShadows, sumCasters / (double) frames, sumNs / 1e6 / frames);
+            String[] styles = {"pixel", "smooth pixel", "hard", "soft"};
+            line = String.format("Player shadows: %dx %s, %.1f casters, CPU %.3f ms",
+                    QuasiumConfig.playerShadows, styles[QuasiumConfig.shadowStyle], sumCasters / (double) frames, sumNs / 1e6 / frames);
         }
         sumNs = sumCasters = frames = 0;
         windowStart = now;
