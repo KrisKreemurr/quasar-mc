@@ -389,8 +389,9 @@ public final class PlayerShadows {
                     .putFloat(196, (float) (Math.floor(cam.y) - blocks.originY()))
                     .putFloat(200, (float) (Math.floor(cam.z) - blocks.originZ()))
                     .putFloat(204, blockOn ? 1f : 0f);
-            GpuBufferSlice blockSolid = encoder.transientMemory().uploadGpu(blocks.solidBytes(), 256, GpuBuffer.USAGE_UNIFORM);
-            GpuBufferSlice blockLeaves = encoder.transientMemory().uploadGpu(blocks.leavesBytes(), 256, GpuBuffer.USAGE_UNIFORM);
+            ub.putFloat(208, blocks.maxY());
+            GpuBufferSlice blockSolid = encoder.transientMemory().uploadGpu(blocks.blockingBytes(), 256, GpuBuffer.USAGE_UNIFORM);
+            GpuBufferSlice blockLeaves = encoder.transientMemory().uploadGpu(blocks.roofBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
             GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
             // colour only: the main depth image is read as a texture, so it must not be attached

@@ -24,7 +24,9 @@ final class BlockShadowMap {
     static final int SIZE = 64;
     static final int WORDS = SIZE * SIZE * SIZE / 32;       // 8192 ints = 32 KB per layer
     private static final int S = SIZE / 16;                  // sections per axis
-    private static final int SECTIONS_PER_FRAME = 3;
+    private static final int SECTIONS_PER_FRAME = 1;
+    /** per block state: full light-blocking cube (position-independent for almost every block) */
+    private final java.util.IdentityHashMap<BlockState, Boolean> fullCube = new java.util.IdentityHashMap<>();
 
     private int[] solid = new int[WORDS], leaves = new int[WORDS];
     private boolean[] ready = new boolean[S * S * S];
@@ -68,15 +70,28 @@ final class BlockShadowMap {
     }
 
     /** Uploadable copies (only rebuilt when something changed). */
-    ByteBuffer solidBytes() { refreshBytes(); return solidBytes.position(0).limit(WORDS * 4); }
-    ByteBuffer leavesBytes() { refreshBytes(); return leavesBytes.position(0).limit(WORDS * 4); }
+    ByteBuffer blockingBytes() { refreshBytes(); return solidBytes.position(0).limit(WORDS * 4); }
+    ByteBuffer roofBytes() { refreshBytes(); return leavesBytes.position(0).limit(WORDS * 4); }
+
+    /** highest map row (y) holding anything that blocks sunlight, -1 = none */
+    int maxY() { refreshBytes(); return maxY; }
+    private int maxY = -1;
 
     private void refreshBytes() {
         if (!dirty) return;
-        solidBytes.clear();
-        solidBytes.asIntBuffer().put(solid);
-        leavesBytes.clear();
-        leavesBytes.asIntBuffer().put(leaves);
+        // layer 1 ("solidBytes"): anything that blocks sunlight (solid or leaves) - one lookup per ray step
+        // layer 2 ("leavesBytes"): solid only - the roof / cave test, where leaves must not count
+        java.nio.IntBuffer a = solidBytes.clear().asIntBuffer();
+        java.nio.IntBuffer b = leavesBytes.clear().asIntBuffer();
+        int top = -1;
+        int perRow = SIZE * SIZE / 32;
+        for (int w = 0; w < WORDS; w++) {
+            int any = solid[w] | leaves[w];
+            a.put(any);
+            b.put(solid[w]);
+            if (any != 0) top = Math.max(top, w / perRow);
+        }
+        maxY = top;
         solidBytes.position(0).limit(WORDS * 4);
         leavesBytes.position(0).limit(WORDS * 4);
         dirty = false;
@@ -121,8 +136,13 @@ final class BlockShadowMap {
                     if (s.is(BlockTags.LEAVES)) {
                         isLeaf = true;
                     } else if (s.canOcclude()) {
-                        pos.set(wx + x, wy + y, wz + z);
-                        isSolid = s.isCollisionShapeFullBlock(level, pos);
+                        Boolean full = fullCube.get(s);
+                        if (full == null) {
+                            pos.set(wx + x, wy + y, wz + z);
+                            full = s.isCollisionShapeFullBlock(level, pos);
+                            fullCube.put(s, full);
+                        }
+                        isSolid = full;
                     }
                 }
             }

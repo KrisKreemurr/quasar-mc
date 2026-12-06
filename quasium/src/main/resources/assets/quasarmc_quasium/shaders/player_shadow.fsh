@@ -19,11 +19,12 @@ layout(std140) uniform ShadowUniforms
     vec4 uScreen;         // xy = screen size in pixels, z = style (0 pixel, 1 smooth pixel, 2 hard, 3 soft), w = 1 / map size
     vec4 uSun;            // xyz = direction towards the sun
     vec4 uMap;            // xyz = camera's block corner relative to the block map origin, w = block shadows on
+    vec4 uMap2;           // x = highest map row with anything that blocks sunlight (-1 = none)
 };
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
-layout(std140) uniform BlockSolid { uvec4 solidBits[2048]; };
-layout(std140) uniform BlockLeaves { uvec4 leafBits[2048]; };
+layout(std140) uniform BlockSolid { uvec4 solidBits[2048]; };  // blocks sunlight: solid blocks and leaves
+layout(std140) uniform BlockLeaves { uvec4 leafBits[2048]; };  // solid blocks only (roof / cave test)
 
 layout(location = 0) in vec2 vNdc;
 
@@ -55,13 +56,13 @@ vec3 unpackNormal(float w)
     return normalize(vec3(xy, zSign * sqrt(max(0.0, 1.0 - dot(xy, xy)))));
 }
 
-bool mapBit(bool leavesLayer, ivec3 c)
+bool mapBit(bool roofLayer, ivec3 c)
 {
     if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(64)))) return false;
     int i = c.x + 64 * (c.z + 64 * c.y);
     int w = i >> 5;
     uint bit = 1u << uint(i & 31);
-    uint word = leavesLayer ? leafBits[w >> 2][w & 3] : solidBits[w >> 2][w & 3];
+    uint word = roofLayer ? leafBits[w >> 2][w & 3] : solidBits[w >> 2][w & 3];
     return (word & bit) != 0u;
 }
 
@@ -76,8 +77,10 @@ float blockShadow(vec3 pos)
     ivec3 cell = ivec3(floor(local));
     // caves and roofs: something solid straight above (leaves don't count, so tree shade still shows) - vanilla's
     // sky light already darkens those, and a ray to the sun would always hit rock there
-    for (int k = 1; k <= 24; k++) {
-        if (mapBit(false, cell + ivec3(0, k, 0))) return 0.0;
+    int top = int(uMap2.x);
+    if (top < 0 || cell.y > top) return 0.0; // nothing above this point can block the sun
+    for (int k = 1; k <= 24 && cell.y + k <= top; k++) {
+        if (mapBit(true, cell + ivec3(0, k, 0))) return 0.0;
     }
     vec3 dir = vec3(uSun.x, uSun.y, 1e-5);
     vec3 st = sign(dir);
@@ -88,8 +91,9 @@ float blockShadow(vec3 pos)
         if (tMax.x < tMax.y && tMax.x < tMax.z) { cell.x += istep.x; tMax.x += tDelta.x; }
         else if (tMax.y < tMax.z) { cell.y += istep.y; tMax.y += tDelta.y; }
         else { cell.z += istep.z; tMax.z += tDelta.z; }
-        if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, ivec3(64)))) return 0.0;
-        if (mapBit(false, cell) || mapBit(true, cell)) return fade;
+        // the sun is always above the horizon here: once the ray climbs past the tallest block, nothing can block it
+        if (cell.y > top || any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, ivec3(64)))) return 0.0;
+        if (mapBit(false, cell)) return fade;
     }
     return 0.0;
 }
@@ -240,7 +244,7 @@ void main()
         if (style == 0) cov = cov >= 0.5 ? 1.0 : 0.0;
     }
     // block shadows: from just off the surface, so the receiving block itself is not hit
-    cov = max(cov, blockShadow(p + nrm * 0.02));
+    if (cov < 1.0) cov = max(cov, blockShadow(p + nrm * 0.02));
     if (cov <= 0.0) discard;
     fragColor = vec4(0.0, 0.0, 0.0, uParams.x * cov);
 }
