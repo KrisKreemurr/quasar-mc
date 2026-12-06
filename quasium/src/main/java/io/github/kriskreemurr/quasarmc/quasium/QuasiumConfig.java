@@ -34,18 +34,16 @@ public final class QuasiumConfig {
     public static volatile int panoramaStart = 512;
     public static final int[] PANORAMA_STARTS = {256, 512, 768, 1024, 1536, 2048};
 
-    /** Player shadows: 0 off, 16 or 32 = texture pixels per block the shadow edges snap to. */
-    public static volatile int playerShadows = 32;
-    /** Shadow edge style: 0 pixel, 1 smooth pixel, 2 hard, 3 soft. */
-    public static volatile int shadowStyle = 0;
+    /** Player shadows (sharp sun shadows cast by players). */
+    public static volatile boolean playerShadows = true;
     /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */
     public static volatile boolean selfShadows = false;
 
     /** Colour grading (percent). Saturation 0..200 (100 = unchanged), contrast 50..150 (100 = unchanged),
      * whiteness 0..100 (50 = unchanged; higher = bright colours reach white sooner). */
-    public static volatile int saturation = 100;
+    public static volatile int saturation = 150;
     public static volatile int contrast = 100;
-    public static volatile int whiteness = 50;
+    public static volatile int whiteness = 40;
 
     private QuasiumConfig() {}
 
@@ -77,13 +75,13 @@ public final class QuasiumConfig {
             coloredLight = Boolean.parseBoolean(p.getProperty("coloredLight", "true"));
             lodPanorama = Boolean.parseBoolean(p.getProperty("lodPanorama", "false"));
             panoramaStart = Integer.parseInt(p.getProperty("panoramaStart", "512"));
-            playerShadows = Integer.parseInt(p.getProperty("playerShadows", "32"));
-            if (playerShadows != 0 && playerShadows != 16) playerShadows = 32;
+            // older configs stored 0 / 16 / 32
+            String ps = p.getProperty("playerShadows", "true");
+            playerShadows = !(ps.equals("false") || ps.equals("0"));
             selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
-            shadowStyle = clamp(Integer.parseInt(p.getProperty("shadowStyle", "0")), 0, 3);
-            saturation = clamp(Integer.parseInt(p.getProperty("saturation", "100")), 0, 200);
+            saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
             contrast = clamp(Integer.parseInt(p.getProperty("contrast", "100")), 50, 150);
-            whiteness = clamp(Integer.parseInt(p.getProperty("whiteness", "50")), 0, 100);
+            whiteness = clamp(Integer.parseInt(p.getProperty("whiteness", "40")), 0, 100);
         } catch (Exception e) {
             Quasium.LOGGER.warn("Could not read Quasium config, using defaults", e);
         }
@@ -101,8 +99,7 @@ public final class QuasiumConfig {
         p.setProperty("coloredLight", Boolean.toString(coloredLight));
         p.setProperty("lodPanorama", Boolean.toString(lodPanorama));
         p.setProperty("panoramaStart", Integer.toString(panoramaStart));
-        p.setProperty("playerShadows", Integer.toString(playerShadows));
-        p.setProperty("shadowStyle", Integer.toString(shadowStyle));
+        p.setProperty("playerShadows", Boolean.toString(playerShadows));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("saturation", Integer.toString(saturation));
         p.setProperty("contrast", Integer.toString(contrast));

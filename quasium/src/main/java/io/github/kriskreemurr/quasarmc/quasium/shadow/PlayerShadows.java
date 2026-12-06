@@ -82,6 +82,11 @@ public final class PlayerShadows {
     private static final double CASTER_RADIUS = 14.0;
     /** blocks in front of / behind the shadow map centre along the sun direction */
     private static final float DEPTH_RANGE = 128f;
+    /**
+     * Edge style (shader): 0 pixel, 1 smooth pixel, 2 hard, 3 soft. Hard was picked after comparing all four in game
+     * (the pixel styles popped pixel by pixel in motion); the others stay in the shader for experiments.
+     */
+    private static final int STYLE = 2;
     /** Soft style: how far the edge blurs (blocks) */
     private static final float SOFT_RADIUS = 0.12f;
     /** how dark a full shadow is (0 = none, 1 = black) */
@@ -201,8 +206,9 @@ public final class PlayerShadows {
 
     /** @return casters drawn; 0 = nothing to draw */
     private static int renderInner(CameraRenderState main, boolean withPlayerData) {
-        int texelsPerBlock = QuasiumConfig.playerShadows;
-        if (failed || texelsPerBlock <= 0) return 0;
+        // shadow-map density: 2 map pixels per 1/32 block (sharp edges at 1440p+)
+        int texelsPerBlock = 32;
+        if (failed || !QuasiumConfig.playerShadows) return 0;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null || main == null || !main.initialized || main.pos == null) return 0;
@@ -284,8 +290,8 @@ public final class PlayerShadows {
             // move the caster (in the shadow map only) to the nearest receiver pixel on the ground grid: the shadow then
             // slides as one rigid shape in whole pixels instead of re-rasterizing at a fresh sub-pixel offset every
             // frame, which made its outline "boil" while moving. At most half a pixel (1/64 block at 32x).
-            // (pixel styles only: hard and soft shadows follow the player smoothly)
-            boolean grid = QuasiumConfig.shadowStyle <= 1;
+            // (pixel styles only; the hard style in use follows the player smoothly)
+            boolean grid = STYLE <= 1;
             double gx = grid ? Math.round(state.x * texelsPerBlock) / (double) texelsPerBlock : state.x;
             double gz = grid ? Math.round(state.z * texelsPerBlock) / (double) texelsPerBlock : state.z;
             erd.submit(state, sunCam, gx - center.x, state.y - center.y, gz - center.z, pose, storage);
@@ -366,7 +372,7 @@ public final class PlayerShadows {
             ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
             float softRadius = SOFT_RADIUS / COVERAGE; // in shadow-map uv (the map spans COVERAGE blocks)
             ub.putFloat(144, strength).putFloat(148, depthBias).putFloat(152, normalOffset).putFloat(156, softRadius);
-            ub.putFloat(160, w).putFloat(164, h).putFloat(168, QuasiumConfig.shadowStyle).putFloat(172, 1f / size);
+            ub.putFloat(160, w).putFloat(164, h).putFloat(168, STYLE).putFloat(172, 1f / size);
             ub.putFloat(176, (float) sunX).putFloat(180, (float) sunY).putFloat(184, 0f).putFloat(188, 0f);
             GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
             GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
@@ -618,14 +624,12 @@ public final class PlayerShadows {
         frames++;
         long now = System.nanoTime();
         if (now - windowStart < 500_000_000L) return;
-        if (QuasiumConfig.playerShadows <= 0) {
+        if (!QuasiumConfig.playerShadows) {
             line = "Player shadows: off";
         } else if (failed) {
             line = "Player shadows: failed (see log)";
         } else {
-            String[] styles = {"pixel", "smooth pixel", "hard", "soft"};
-            line = String.format("Player shadows: %dx %s, %.1f casters, CPU %.3f ms",
-                    QuasiumConfig.playerShadows, styles[QuasiumConfig.shadowStyle], sumCasters / (double) frames, sumNs / 1e6 / frames);
+            line = String.format("Player shadows: on, %.1f casters, CPU %.3f ms", sumCasters / (double) frames, sumNs / 1e6 / frames);
         }
         sumNs = sumCasters = frames = 0;
         windowStart = now;

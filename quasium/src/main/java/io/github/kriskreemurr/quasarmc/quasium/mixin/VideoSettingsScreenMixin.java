@@ -279,26 +279,14 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         this.list.addSmall(dynamicLights, coloredLight);
         this.list.addSmall(panorama, panoramaStart);
         Button playerShadows = Button.builder(quasium$playerShadowsLabel(), button -> {
-                    QuasiumConfig.playerShadows = switch (QuasiumConfig.playerShadows) {
-                        case 0 -> 16;
-                        case 16 -> 32;
-                        default -> 0;
-                    };
+                    QuasiumConfig.playerShadows = !QuasiumConfig.playerShadows;
                     QuasiumConfig.save();
                     button.setMessage(quasium$playerShadowsLabel());
                 })
                 .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.player_shadows.tooltip")))
                 .width(150)
                 .build();
-        Button shadowStyle = Button.builder(quasium$shadowStyleLabel(), button -> {
-                    QuasiumConfig.shadowStyle = (QuasiumConfig.shadowStyle + 1) % 4;
-                    QuasiumConfig.save();
-                    button.setMessage(quasium$shadowStyleLabel());
-                })
-                .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.shadow_style.tooltip")))
-                .width(150)
-                .build();
-        this.list.addSmall(playerShadows, shadowStyle);
+        this.list.addSmall(playerShadows, null);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -311,9 +299,9 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 () -> QuasiumConfig.whiteness, v -> { QuasiumConfig.whiteness = v; quasium$gradeChanged(); });
         whiteness.setTooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.whiteness.tooltip")));
         Button reset = Button.builder(Component.translatable("quasarmc_quasium.options.color_reset"), button -> {
-                    QuasiumConfig.saturation = 100;
+                    QuasiumConfig.saturation = 150;
                     QuasiumConfig.contrast = 100;
-                    QuasiumConfig.whiteness = 50;
+                    QuasiumConfig.whiteness = 40;
                     quasium$gradeChanged();
                     this.rebuildWidgets();
                 })
@@ -344,16 +332,8 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     }
 
     @Unique
-    private static Component quasium$shadowStyleLabel() {
-        String[] keys = {"pixel", "smooth_pixel", "hard", "soft"};
-        return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.shadow_style"),
-                Component.translatable("quasarmc_quasium.options.shadow_style." + keys[QuasiumConfig.shadowStyle]));
-    }
-
-    @Unique
     private static Component quasium$playerShadowsLabel() {
-        Component value = QuasiumConfig.playerShadows == 0 ? CommonComponents.OPTION_OFF
-                : Component.translatable("quasarmc_quasium.options.player_shadows.pixels", QuasiumConfig.playerShadows);
+        Component value = QuasiumConfig.playerShadows ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF;
         return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.player_shadows"), value);
     }
 
