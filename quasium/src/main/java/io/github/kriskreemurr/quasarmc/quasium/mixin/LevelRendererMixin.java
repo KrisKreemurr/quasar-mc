@@ -34,6 +34,12 @@ public class LevelRendererMixin {
         QuasiumState.beginFrame(camera.pos);
     }
 
+    /** Player shadows: after the whole world is drawn, before the hand and HUD. */
+    @Inject(method = "render", at = @At("TAIL"))
+    private void quasium$playerShadows(CallbackInfo ci, @Local(argsOnly = true) CameraRenderState camera) {
+        io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.render(camera);
+    }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
     @WrapOperation(
             method = "extractSectionDrawGroups",

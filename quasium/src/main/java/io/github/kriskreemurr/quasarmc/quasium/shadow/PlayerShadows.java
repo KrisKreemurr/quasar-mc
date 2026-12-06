@@ -1,0 +1,408 @@
+package io.github.kriskreemurr.quasarmc.quasium.shadow;
+
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PolygonMode;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import io.github.kriskreemurr.quasarmc.quasium.Quasium;
+import io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
+import org.joml.Vector4f;
+import org.lwjgl.system.MemoryStack;
+
+import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalDouble;
+
+/**
+ * Quasium player shadows: pixel-perfect sun shadows cast by players (you included, in first person too).
+ *
+ * <ol>
+ * <li><b>Shadow map.</b> Every frame the players near the camera are drawn from the sun's point of view (orthographic,
+ *     reverse-Z) into a small depth image, with their normal entity pipelines: transparent texture pixels are cut out,
+ *     so holes in a skin or Figura avatar cast holes. Terrain is never drawn into it.</li>
+ * <li><b>Apply.</b> After the world pass (before the hand and HUD), a full-screen pass rebuilds each pixel's world
+ *     position from the main depth image, snaps it to the centre of the block-texture pixel it lies on (the
+ *     {@link QuasiumConfig#playerShadows} grid, 16 or 32 per block, on axis-aligned faces), and looks it up in the
+ *     shadow map. Shadowed pixels are darkened. Players shadow themselves and each other the same way.</li>
+ * </ol>
+ * Not yet: terrain shadows (a player standing in shade still casts a shadow; for now a player whose head cannot see
+ * the sun casts none), shadows from mobs.
+ */
+public final class PlayerShadows {
+    /** blocks across the shadow map (centred on the camera) */
+    private static final float COVERAGE = 32f;
+    /** players farther than this from the camera cast no shadow */
+    private static final double CASTER_RADIUS = 14.0;
+    /** blocks in front of / behind the shadow map centre along the sun direction */
+    private static final float DEPTH_RANGE = 128f;
+    /** how dark a full shadow is (0 = none, 1 = black) */
+    private static final float STRENGTH = 0.42f;
+
+    private static FeatureRenderDispatcher dispatcher;
+    private static RenderBuffers buffers;
+    private static RenderPipeline pipeline;
+    private static GpuSampler sampler;
+    private static GpuTexture color, depth;
+    private static GpuTextureView colorView, depthView;
+    private static int mapSize;
+    private static boolean failed;
+
+    /** players that cast a shadow last frame: vanilla's round blob under them is hidden */
+    private static java.util.Set<Integer> casting = java.util.Set.of();
+    private static final java.util.Set<Integer> castingNext = new java.util.HashSet<>();
+
+    // F3 stats, averaged over ~half a second
+    private static long sumNs, frames, sumCasters;
+    private static long windowStart = System.nanoTime();
+    private static String line = "Player shadows: off";
+
+    private PlayerShadows() {}
+
+    /** whether {@code e} cast a real shadow last frame (its vanilla blob shadow is then hidden) */
+    public static boolean casts(Entity e) {
+        return casting.contains(e.getId());
+    }
+
+    public static String f3Line() {
+        return line;
+    }
+
+    /** Called at the end of LevelRenderer.render: the whole world is drawn, the hand and HUD are not. */
+    public static void render(CameraRenderState main) {
+        long t0 = System.nanoTime();
+        castingNext.clear();
+        int casters = 0;
+        boolean drew = false;
+        try {
+            casters = renderInner(main);
+            drew = casters > 0;
+        } catch (Throwable t) {
+            failed = true;
+            Quasium.LOGGER.error("[Quasium] player shadows failed; turned off until restart", t);
+        }
+        // night, rain, Nether, under a roof: vanilla's blob comes back
+        casting = drew ? java.util.Set.copyOf(castingNext) : java.util.Set.of();
+        stats(drew ? System.nanoTime() - t0 : 0, casters);
+    }
+
+    /** @return casters drawn; 0 = nothing to draw */
+    private static int renderInner(CameraRenderState main) {
+        int texelsPerBlock = QuasiumConfig.playerShadows;
+        if (failed || texelsPerBlock <= 0) return 0;
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null || main == null || !main.initialized || main.pos == null) return 0;
+        if (!level.dimensionType().hasSkyLight()) return 0;
+
+        float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        // day tick 0 = sunrise in the east (+X), 6000 = noon overhead, 12000 = sunset in the west
+        double time = Math.floorMod(level.getDefaultClockTime(), 24000L) + partialTick;
+        double angle = time / 24000.0 * Math.PI * 2.0;
+        double sunX = Math.cos(angle), sunY = Math.sin(angle);
+        float strength = STRENGTH * smoothstep(0.05f, 0.25f, (float) sunY) * (1f - 0.8f * level.getRainLevel(partialTick));
+        if (strength < 0.01f) return 0;
+
+        RenderTarget mainTarget = mc.gameRenderer.mainRenderTarget();
+        GpuTextureView mainColor = mainTarget.getColorTextureView(), mainDepth = mainTarget.getDepthTextureView();
+        int w = mainTarget.width, h = mainTarget.height;
+        if (mainColor == null || mainDepth == null || w <= 0 || h <= 0) return 0;
+
+        // --- the sun's camera -------------------------------------------------------------------------------------
+        // looking from the sun towards the ground; the sun moves in the X/Y plane, so +Z is never parallel
+        Matrix4f view = new Matrix4f().lookAlong((float) -sunX, (float) -sunY, 0f, 0f, 0f, 1f);
+        Vector4f right = view.getRow(0, new Vector4f());
+        Vector4f up = view.getRow(1, new Vector4f());
+        Vector4f back = view.getRow(2, new Vector4f());
+        int size = Math.round(COVERAGE * texelsPerBlock * 2); // shadow-map pixels at twice the receiver grid
+        double texel = COVERAGE / size;
+        Vec3 cam = main.pos;
+        // centre on the camera, snapped to whole shadow-map pixels in the sun's view, so walking does not make the
+        // shadow edges crawl
+        double cr = Math.floor(dot(cam, right) / texel) * texel;
+        double cu = Math.floor(dot(cam, up) / texel) * texel;
+        double cb = dot(cam, back);
+        Vec3 center = new Vec3(
+                right.x * cr + up.x * cu + back.x * cb,
+                right.y * cr + up.y * cu + back.y * cb,
+                right.z * cr + up.z * cu + back.z * cb);
+        float half = COVERAGE * 0.5f;
+        // reverse-Z orthographic: nearest to the sun = 1, farthest = 0 (near/far swapped on purpose)
+        Matrix4f proj = new Matrix4f().setOrtho(-half, half, -half, half, DEPTH_RANGE, -DEPTH_RANGE, true);
+
+        CameraRenderState sunCam = new CameraRenderState();
+        sunCam.pos = center;
+        sunCam.blockPos = BlockPos.containing(center);
+        sunCam.initialized = true;
+        sunCam.xRot = main.xRot;
+        sunCam.yRot = main.yRot;
+        sunCam.orientation = main.orientation;
+        sunCam.fogType = main.fogType;
+        sunCam.fogData = main.fogData;
+        sunCam.depthFar = main.depthFar;
+        sunCam.hudFov = main.hudFov;
+        sunCam.isFirstPerson = false;
+        sunCam.viewRotationMatrix = view;
+        sunCam.projectionMatrix = proj;
+        Frustum frustum = new Frustum(view, proj);
+        frustum.prepare(center.x, center.y, center.z);
+        sunCam.cullFrustum = frustum;
+
+        // --- casters ----------------------------------------------------------------------------------------------
+        if (dispatcher == null) {
+            buffers = new RenderBuffers(1);
+            dispatcher = new FeatureRenderDispatcher(buffers, mc.getModelManager(), mc.getAtlasManager(),
+                    mc.font, mc.gameRenderer.gameRenderState());
+        }
+        EntityRenderDispatcher erd = mc.getEntityRenderDispatcher();
+        SubmitNodeStorage storage = new SubmitNodeStorage();
+        PoseStack pose = new PoseStack();
+        double r2 = CASTER_RADIUS * CASTER_RADIUS;
+        int casters = 0;
+        List<? extends Entity> players = level.players();
+        for (Entity p : players) {
+            if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r2) continue;
+            if (!seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
+            EntityRenderState state = extract(mc, erd, p, partialTick);
+            stripForShadowMap(state);
+            erd.submit(state, sunCam, state.x - center.x, state.y - center.y, state.z - center.z, pose, storage);
+            castingNext.add(p.getId());
+            casters++;
+        }
+        if (casters == 0) return 0;
+
+        // --- draw the shadow map ----------------------------------------------------------------------------------
+        GpuDevice device = RenderSystem.getDevice();
+        CommandEncoder encoder = device.createCommandEncoder();
+        ensureTarget(device, size);
+        encoder.clearColorAndDepthTextures(color, new Vector4f(0f, 0f, 0f, 0f), depth, 0.0);
+        GpuBufferSlice projSlice;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer pb = stack.calloc(64);
+            proj.get(pb);
+            projSlice = encoder.transientMemory().uploadGpu(pb, 256, GpuBuffer.USAGE_UNIFORM);
+        }
+        RenderSystem.backupProjectionMatrix();
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        try {
+            RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
+            modelView.set(view);
+            FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
+            try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow map", colorView,
+                    Optional.empty(), depthView, OptionalDouble.empty())) {
+                RenderSystem.bindDefaultUniforms(pass);
+                frame.executeSolid(pass);
+                // player skins (and many Figura parts) use the translucent entity pipeline; its alpha cut-out still
+                // drops fully transparent pixels
+                frame.executeTranslucent(pass);
+            } finally {
+                frame.close();
+            }
+        } finally {
+            modelView.popMatrix();
+            RenderSystem.restoreProjectionMatrix();
+            buffers.endFrame();
+        }
+
+        // --- apply to the screen ----------------------------------------------------------------------------------
+        // camera-relative world position -> shadow-map clip space
+        Matrix4f shadowViewProj = new Matrix4f(proj).mul(view)
+                .translate((float) (cam.x - center.x), (float) (cam.y - center.y), (float) (cam.z - center.z));
+        Matrix4f invViewProj = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
+        float fx = (float) (cam.x - Math.floor(cam.x));
+        float fy = (float) (cam.y - Math.floor(cam.y));
+        float fz = (float) (cam.z - Math.floor(cam.z));
+        float depthBias = 0.04f / (2f * DEPTH_RANGE); // ~0.04 blocks along the sun direction
+        float normalOffset = (float) (1.5 * texel);   // 1.5 shadow-map pixels off the surface
+        ensurePipeline(device);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer vb = stack.malloc(6 * 3 * 4);
+            float[][] quad = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
+            for (float[] v : quad) vb.putFloat(v[0]).putFloat(v[1]).putFloat(0f);
+            vb.flip();
+            ByteBuffer ub = stack.calloc(256);
+            invViewProj.get(0, ub);
+            shadowViewProj.get(64, ub);
+            ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
+            ub.putFloat(144, strength).putFloat(148, depthBias).putFloat(152, normalOffset).putFloat(156, 0f);
+            ub.putFloat(160, w).putFloat(164, h).putFloat(168, 0f).putFloat(172, 0f);
+            GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
+            GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
+            // colour only: the main depth image is read as a texture, so it must not be attached
+            try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadows", mainColor, Optional.empty())) {
+                pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+                pass.setUniform("MainDepth", mainDepth, sampler);
+                pass.setUniform("ShadowDepth", depthView, sampler);
+                pass.setUniform("ShadowUniforms", uniforms);
+                pass.setVertexBuffer(0, vertices);
+                pass.draw(6, 1, 0, 0);
+            }
+        }
+        return casters;
+    }
+
+    /** whether sunlight reaches {@code eye}: a short march towards the sun through solid blocks and leaves */
+    private static boolean seesSun(ClientLevel level, Vec3 eye, double sunX, double sunY) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (double t = 0.5; t <= 48.0; t += 0.5) {
+            pos.set(eye.x + sunX * t, eye.y + sunY * t, eye.z);
+            if (level.isOutsideBuildHeight(pos)) return true;
+            BlockState s = level.getBlockState(pos);
+            if (!s.isAir() && (s.canOcclude() || s.is(BlockTags.LEAVES))) return false;
+        }
+        return true;
+    }
+
+    /** The camera entity is extracted as in third person: first-person body mods hide parts of it in first person. */
+    private static EntityRenderState extract(Minecraft mc, EntityRenderDispatcher erd, Entity e, float partialTick) {
+        CameraType type = mc.options.getCameraType();
+        if (e != mc.getCameraEntity() || !type.isFirstPerson()) return erd.extractEntity(e, partialTick);
+        mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        try {
+            return erd.extractEntity(e, partialTick);
+        } finally {
+            mc.options.setCameraType(type);
+        }
+    }
+
+    // vanilla render-state fields, by name (NeoForge runs with Mojang names): looked up at runtime so a renamed field
+    // only loses that feature instead of breaking the build
+    private static Field nameTagField, shadowPiecesField;
+    private static boolean fieldsLooked;
+
+    private static void lookFields() {
+        if (fieldsLooked) return;
+        fieldsLooked = true;
+        try {
+            nameTagField = EntityRenderState.class.getField("nameTag");
+        } catch (Throwable ignored) {
+        }
+        try {
+            shadowPiecesField = EntityRenderState.class.getField("shadowPieces");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** no name tag and no round blob shadow in the shadow map (both would cast a shadow) */
+    private static void stripForShadowMap(EntityRenderState state) {
+        lookFields();
+        try {
+            if (nameTagField != null) nameTagField.set(state, null);
+        } catch (Throwable ignored) {
+        }
+        hideBlob(state);
+    }
+
+    /** Removes vanilla's round blob shadow from a render state (players, while real shadows are drawn). */
+    public static void hideBlob(EntityRenderState state) {
+        lookFields();
+        try {
+            if (shadowPiecesField != null && shadowPiecesField.get(state) instanceof java.util.Collection<?> c) {
+                c.clear();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void ensureTarget(GpuDevice device, int size) {
+        if (color != null && mapSize == size) return;
+        if (colorView != null) colorView.close();
+        if (depthView != null) depthView.close();
+        if (color != null) color.close();
+        if (depth != null) depth.close();
+        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING;
+        color = device.createTexture("quasium_player_shadow_color", usage, GpuFormat.RGBA8_UNORM, size, size, 1, 1);
+        depth = device.createTexture("quasium_player_shadow_depth", usage, GpuFormat.D32_FLOAT, size, size, 1, 1);
+        colorView = device.createTextureView(color);
+        depthView = device.createTextureView(depth);
+        mapSize = size;
+    }
+
+    private static void ensurePipeline(GpuDevice device) {
+        if (pipeline != null) return;
+        pipeline = RenderPipeline.builder()
+                .withLocation(Identifier.parse("quasarmc_quasium:pipeline/player_shadow"))
+                .withVertexShader(Identifier.parse("quasarmc_quasium:player_shadow"))
+                .withFragmentShader(Identifier.parse("quasarmc_quasium:player_shadow"))
+                .withBindGroupLayout(BindGroupLayout.builder()
+                        .withUniform("MainDepth", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("ShadowDepth", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("ShadowUniforms", UniformType.UNIFORM_BUFFER)
+                        .build())
+                .withCull(false)
+                .withPolygonMode(PolygonMode.FILL)
+                // black at the shadow's strength over the picture = darken it
+                .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM,
+                        ColorTargetState.WRITE_ALL))
+                .withVertexBinding(0, VertexFormat.builder(0).addAttribute("Position", GpuFormat.RGB32_FLOAT).build())
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                .build();
+        sampler = device.createSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE,
+                FilterMode.NEAREST, FilterMode.NEAREST, 1, OptionalDouble.empty());
+    }
+
+    private static void stats(long ns, int casters) {
+        sumNs += ns;
+        sumCasters += casters;
+        frames++;
+        long now = System.nanoTime();
+        if (now - windowStart < 500_000_000L) return;
+        if (QuasiumConfig.playerShadows <= 0) {
+            line = "Player shadows: off";
+        } else if (failed) {
+            line = "Player shadows: failed (see log)";
+        } else {
+            line = String.format("Player shadows: %dx, %.1f casters, CPU %.3f ms",
+                    QuasiumConfig.playerShadows, sumCasters / (double) frames, sumNs / 1e6 / frames);
+        }
+        sumNs = sumCasters = frames = 0;
+        windowStart = now;
+    }
+
+    private static double dot(Vec3 a, Vector4f b) {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+    }
+
+    private static float smoothstep(float e0, float e1, float x) {
+        float t = Math.max(0f, Math.min(1f, (x - e0) / (e1 - e0)));
+        return t * t * (3f - 2f * t);
+    }
+}

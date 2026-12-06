@@ -55,4 +55,12 @@ public abstract class EntityRenderDispatcherMixin {
         }
         EntityLod.countBuilt(now - quasium$start);
     }
+
+    /** Players casting a real shadow (Quasium player shadows) lose vanilla's round blob under them. */
+    @Inject(method = "extractEntity", at = @At("RETURN"))
+    private void quasium$hideBlob(Entity entity, float partialTick, CallbackInfoReturnable<EntityRenderState> cir) {
+        if (io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.casts(entity)) {
+            io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.hideBlob(cir.getReturnValue());
+        }
+    }
 }
