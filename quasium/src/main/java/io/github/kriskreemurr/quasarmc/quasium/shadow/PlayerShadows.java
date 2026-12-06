@@ -129,11 +129,14 @@ public final class PlayerShadows {
         int casters = 0;
         boolean drew = false;
         try {
+            setFiguraExtraPass(true);
             casters = renderInner(main);
             drew = casters > 0;
         } catch (Throwable t) {
             failed = true;
             Quasium.LOGGER.error("[Quasium] player shadows failed; turned off until restart", t);
+        } finally {
+            setFiguraExtraPass(false);
         }
         // night, rain, Nether, under a roof: vanilla's blob comes back
         casting = drew ? java.util.Set.copyOf(castingNext) : java.util.Set.of();
@@ -430,6 +433,28 @@ public final class PlayerShadows {
             return erd.extractEntity(e, partialTick);
         } finally {
             mc.options.setCameraType(type);
+        }
+    }
+
+    // Quasar Figura: while set, avatars are drawn in this frame's pose without running their render scripts again
+    // (jiggle physics step per render event and became stiff when the shadow passes drew the avatar 3x a frame)
+    private static Field figuraExtraPass;
+    private static boolean figuraLooked;
+
+    private static void setFiguraExtraPass(boolean on) {
+        if (!figuraLooked) {
+            figuraLooked = true;
+            try {
+                figuraExtraPass = Class.forName("org.figuramc.figura.quasar.QuasarRenderPasses", true,
+                        PlayerShadows.class.getClassLoader()).getField("extraPass");
+            } catch (Throwable ignored) {
+                figuraExtraPass = null; // no (or older) Quasar Figura
+            }
+        }
+        if (figuraExtraPass == null) return;
+        try {
+            figuraExtraPass.setBoolean(null, on);
+        } catch (Throwable ignored) {
         }
     }
 
