@@ -29,6 +29,9 @@ final class BlockShadowMap {
     private final java.util.IdentityHashMap<BlockState, Boolean> fullCube = new java.util.IdentityHashMap<>();
 
     private int[] solid = new int[WORDS], leaves = new int[WORDS];
+    /** open blocks with little sky light (below DARK_SKY): caves and deep indoors, where no sun shadow is added */
+    private int[] dark = new int[WORDS];
+    private static final int DARK_SKY = 10;
     private boolean[] ready = new boolean[S * S * S];
     private int ox = Integer.MIN_VALUE, oy, oz;
     private ClientLevel level;
@@ -55,6 +58,7 @@ final class BlockShadowMap {
             level = lvl;
             java.util.Arrays.fill(solid, 0);
             java.util.Arrays.fill(leaves, 0);
+            java.util.Arrays.fill(dark, 0);
             java.util.Arrays.fill(ready, false);
             ox = nox; oy = noy; oz = noz;
             dirty = true; version++;
@@ -84,7 +88,7 @@ final class BlockShadowMap {
     private void refreshBytes() {
         if (!dirty) return;
         // layer 1 ("solidBytes"): anything that blocks sunlight (solid or leaves) - one lookup per ray step
-        // layer 2 ("leavesBytes"): solid only - the roof / cave test, where leaves must not count
+        // layer 2 ("leavesBytes"): open blocks with little sky light - the cave / deep-indoors test
         java.nio.IntBuffer a = solidBytes.clear().asIntBuffer();
         java.nio.IntBuffer b = leavesBytes.clear().asIntBuffer();
         int top = -1;
@@ -92,7 +96,7 @@ final class BlockShadowMap {
         for (int w = 0; w < WORDS; w++) {
             int any = solid[w] | leaves[w];
             a.put(any);
-            b.put(solid[w]);
+            b.put(dark[w]);
             if (any != 0) top = Math.max(top, w / perRow);
         }
         maxY = top;
@@ -102,7 +106,7 @@ final class BlockShadowMap {
     }
 
     private void shift(int nox, int noy, int noz) {
-        int[] ns = new int[WORDS], nl = new int[WORDS];
+        int[] ns = new int[WORDS], nl = new int[WORDS], nd = new int[WORDS];
         boolean[] nr = new boolean[ready.length];
         for (int sy = 0; sy < S; sy++) for (int sz = 0; sz < S; sz++) for (int sx = 0; sx < S; sx++) {
             // where this new section sits in the old map
@@ -114,10 +118,11 @@ final class BlockShadowMap {
                 int to = index(sx * 16 + x, sy * 16 + y, sz * 16 + z);
                 if (get(solid, from)) set(ns, to);
                 if (get(leaves, from)) set(nl, to);
+                if (get(dark, from)) set(nd, to);
             }
             nr[sectionIndex(sx, sy, sz)] = true;
         }
-        solid = ns; leaves = nl; ready = nr;
+        solid = ns; leaves = nl; dark = nd; ready = nr;
         ox = nox; oy = noy; oz = noz;
         dirty = true; version++;
     }
@@ -150,9 +155,16 @@ final class BlockShadowMap {
                     }
                 }
             }
+            boolean isDark = false;
+            if (!isSolid && !isLeaf) {
+                pos.set(wx + x, wy + y, wz + z);
+                isDark = level.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos) < DARK_SKY;
+            }
             int i = index(sx * 16 + x, sy * 16 + y, sz * 16 + z);
             changed |= put(solid, i, isSolid);
             changed |= put(leaves, i, isLeaf);
+            // sky light changes don't move shadows: only the upload needs refreshing
+            if (put(dark, i, isDark)) dirty = true;
         }
         ready[si] = true;
         if (changed) { dirty = true; version++; }
