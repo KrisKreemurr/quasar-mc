@@ -22,7 +22,7 @@ layout(std140) uniform ShadowUniforms
     vec4 uMap;            // xyz = camera's block corner relative to the block map origin, w = block shadows on
     vec4 uMap2;           // x = highest map row with anything that blocks sunlight (-1 = none)
     mat4 uTerrainViewProj; // camera-relative world -> cached terrain map clip space
-    vec4 uTerrainParams;   // x = 1 / terrain map size, y = terrain map valid
+    vec4 uTerrainParams;   // x = 1 / terrain map size, y = terrain map valid, z = terrain normal offset (blocks)
 };
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
@@ -254,8 +254,8 @@ void main()
     // block shadows come from the terrain in the shadow map: none indoors / in caves, and faded before the map's edge
     if (uTerrainParams.y > 0.5 && cov < 1.0) {
         // terrain from the cached map, faded out before its edge (it is centred within a few blocks of the camera)
-        float fade = 1.0 - smoothstep(20.0, 26.0, length(p.xz));
-        if (fade > 0.0) cov = max(cov, terrainCoverage(p + nrm * uParams.z) * fade);
+        float fade = 1.0 - smoothstep(44.0, 52.0, length(p.xz));
+        if (fade > 0.0) cov = max(cov, terrainCoverage(p + nrm * uTerrainParams.z) * fade);
     }
     if (cov > 0.0) cov *= skyShadowFactor(p + nrm * 0.5); // the open block in front of the face
     if (cov <= 0.0) discard;

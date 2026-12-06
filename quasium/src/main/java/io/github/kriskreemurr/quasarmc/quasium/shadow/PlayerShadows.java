@@ -78,10 +78,10 @@ import java.util.OptionalDouble;
 public final class PlayerShadows {
     /** blocks across the shadow map (centred on the camera) */
     private static final float COVERAGE = 32f;          // player map: blocks across
-    private static final float TERRAIN_COVERAGE = 64f;  // cached terrain map: blocks across
-    private static final int TERRAIN_SIZE = 4096;       // 64 map pixels per block, like the player map
+    private static final float TERRAIN_COVERAGE = 128f; // cached terrain map: blocks across (32 px per block)
+    private static final int TERRAIN_SIZE = 4096;
     private static final double TERRAIN_STEP = Math.toRadians(0.2); // terrain map redraw per sun step
-    private static final double TERRAIN_MOVE = 6.0;     // ...or after the camera moved this far (blocks)
+    private static final double TERRAIN_MOVE = 12.0;     // ...or after the camera moved this far (blocks)
     private static final long TERRAIN_MAX_AGE = 2_000_000_000L; // ...or at least every 2 s (non-full block edits)
     /** players farther than this from the camera cast no shadow */
     private static final double CASTER_RADIUS = 14.0;
@@ -412,7 +412,8 @@ public final class PlayerShadows {
                 new Matrix4f(terrainProj).mul(terrainView).translate((float) (cam.x - terrainSunPos.x),
                         (float) (cam.y - terrainSunPos.y), (float) (cam.z - terrainSunPos.z)).get(224, ub);
             }
-            ub.putFloat(288, 1f / TERRAIN_SIZE).putFloat(292, terrainOn ? 1f : 0f);
+            ub.putFloat(288, 1f / TERRAIN_SIZE).putFloat(292, terrainOn ? 1f : 0f)
+                    .putFloat(296, (float) (1.5 * TERRAIN_COVERAGE / TERRAIN_SIZE)); // terrain normal offset
             GpuBufferSlice blockSolid = encoder.transientMemory().uploadGpu(blocks.blockingBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice blockLeaves = encoder.transientMemory().uploadGpu(blocks.roofBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice blockSkyHi = encoder.transientMemory().uploadGpu(blocks.skyHiBytes(), 256, GpuBuffer.USAGE_UNIFORM);
@@ -662,7 +663,7 @@ public final class PlayerShadows {
             // the sun camera sits SUN_DISTANCE away: reach back over the map (horizontal sections around the camera)
             if (renderDistanceField != null) {
                 previous = renderDistanceField.getInt(null);
-                renderDistanceField.setInt(null, (int) Math.ceil((SUN_DISTANCE + COVERAGE) / 16.0) + 1);
+                renderDistanceField.setInt(null, (int) Math.ceil((SUN_DISTANCE + TERRAIN_COVERAGE) / 16.0) + 1);
             }
             drawTerrainMethod.invoke(null, sunCam, colorTarget, depthTarget, size, size);
         } catch (Throwable t) {
