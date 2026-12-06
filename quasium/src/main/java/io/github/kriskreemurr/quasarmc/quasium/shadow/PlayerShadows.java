@@ -348,7 +348,8 @@ public final class PlayerShadows {
         if (depthView != null) depthView.close();
         if (color != null) color.close();
         if (depth != null) depth.close();
-        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING;
+        // COPY_DST: clearColorAndDepthTextures requires it
+        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
         color = device.createTexture("quasium_player_shadow_color", usage, GpuFormat.RGBA8_UNORM, size, size, 1, 1);
         depth = device.createTexture("quasium_player_shadow_depth", usage, GpuFormat.D32_FLOAT, size, size, 1, 1);
         colorView = device.createTextureView(color);
