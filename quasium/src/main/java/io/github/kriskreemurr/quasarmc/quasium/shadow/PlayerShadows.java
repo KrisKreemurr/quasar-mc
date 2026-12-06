@@ -135,7 +135,10 @@ public final class PlayerShadows {
         float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         // day tick 0 = sunrise in the east (+X), 6000 = noon overhead, 12000 = sunset in the west
         double time = Math.floorMod(level.getDefaultClockTime(), 24000L) + partialTick;
-        double angle = time / 24000.0 * Math.PI * 2.0;
+        // the sun's angle moves in 0.1-degree steps (~3 a second): a sun that turns a little every frame re-rasterizes
+        // the casters slightly differently each frame, and their edge pixels flicker
+        double step = Math.toRadians(0.1);
+        double angle = Math.floor(time / 24000.0 * Math.PI * 2.0 / step) * step;
         double sunX = Math.cos(angle), sunY = Math.sin(angle);
         float strength = STRENGTH * smoothstep(0.05f, 0.25f, (float) sunY) * (1f - 0.8f * level.getRainLevel(partialTick));
         if (strength < 0.01f) return 0;

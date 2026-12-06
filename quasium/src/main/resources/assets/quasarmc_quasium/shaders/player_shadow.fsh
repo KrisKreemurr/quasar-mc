@@ -65,21 +65,33 @@ void main()
     vec3 an = abs(nrm);
     vec3 q = p + uCamFrac.xyz;
     float lead = max(an.x, max(an.y, an.z));
+    vec3 tu = vec3(0.0), tv = vec3(0.0); // the face's two in-plane axes, a quarter texture pixel long
     if (lead > 0.75) {
         vec3 axis = an.x >= an.y && an.x >= an.z ? vec3(1.0, 0.0, 0.0)
                   : (an.y >= an.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
         q = snapAxes(q, not(bvec3(axis)), uCamFrac.w);
         nrm = axis * sign(dot(nrm, axis));
+        float quarter = 0.25 / uCamFrac.w;
+        tu = (axis.x > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)) * quarter;
+        tv = (axis.z > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)) * quarter;
     }
     vec3 ps = q - uCamFrac.xyz + nrm * uParams.z;
 
-    vec4 sc = uShadowViewProj * vec4(ps, 1.0);
-    vec3 sn = sc.xyz / sc.w;
-    if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) discard;
-    vec2 uv = 0.5 + 0.5 * sn.xy * flip;
-    float occluder = textureLod(ShadowDepth, uv, 0.0).r;
-    // reverse-Z: larger = nearer the sun. 0 = nothing drawn there.
-    if (occluder <= sn.z + uParams.y) discard;
+    // coverage: four points across the texture pixel, shadowed when at least two are. One point flickers whenever a
+    // caster's edge passes right through it; a vote over the pixel's area holds steady.
+    int hits = 0;
+    int samples = 0;
+    for (int i = 0; i < 4; i++) {
+        vec3 o = ((i & 1) == 0 ? -tu : tu) + ((i & 2) == 0 ? -tv : tv);
+        vec4 sc = uShadowViewProj * vec4(ps + o, 1.0);
+        vec3 sn = sc.xyz / sc.w;
+        if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) continue;
+        samples++;
+        vec2 uv = 0.5 + 0.5 * sn.xy * flip;
+        // reverse-Z: larger = nearer the sun. 0 = nothing drawn there.
+        if (textureLod(ShadowDepth, uv, 0.0).r > sn.z + uParams.y) hits++;
+    }
+    if (samples == 0 || hits * 2 < max(samples, 2)) discard;
 
     fragColor = vec4(0.0, 0.0, 0.0, uParams.x);
 }
