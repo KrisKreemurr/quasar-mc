@@ -29,9 +29,16 @@ final class BlockShadowMap {
     private final java.util.IdentityHashMap<BlockState, Boolean> fullCube = new java.util.IdentityHashMap<>();
 
     private int[] solid = new int[WORDS], leaves = new int[WORDS];
-    /** open blocks with little sky light (below DARK_SKY): caves and deep indoors, where no sun shadow is added */
-    private int[] dark = new int[WORDS];
-    private static final int DARK_SKY = 10;
+    /**
+     * Sky light of open blocks in 4 steps (2 bits: lo + hi): 0 = 13-15, 1 = 10-12, 2 = 6-9, 3 = below 6. The shadow
+     * fades with it (vanilla already darkens caves and deep indoors), so there is no hard edge at cave mouths.
+     */
+    private int[] skyLo = new int[WORDS], skyHi = new int[WORDS];
+    private final ByteBuffer skyHiBytes = ByteBuffer.allocateDirect(WORDS * 4).order(ByteOrder.LITTLE_ENDIAN);
+
+    private static int skyStep(int sky) {
+        return sky >= 13 ? 0 : sky >= 10 ? 1 : sky >= 6 ? 2 : 3;
+    }
     private boolean[] ready = new boolean[S * S * S];
     private int ox = Integer.MIN_VALUE, oy, oz;
     private ClientLevel level;
@@ -58,7 +65,8 @@ final class BlockShadowMap {
             level = lvl;
             java.util.Arrays.fill(solid, 0);
             java.util.Arrays.fill(leaves, 0);
-            java.util.Arrays.fill(dark, 0);
+            java.util.Arrays.fill(skyLo, 0);
+            java.util.Arrays.fill(skyHi, 0);
             java.util.Arrays.fill(ready, false);
             ox = nox; oy = noy; oz = noz;
             dirty = true; version++;
@@ -79,6 +87,7 @@ final class BlockShadowMap {
 
     /** Uploadable copies (only rebuilt when something changed). */
     ByteBuffer blockingBytes() { refreshBytes(); return solidBytes.position(0).limit(WORDS * 4); }
+    ByteBuffer skyHiBytes() { refreshBytes(); return skyHiBytes.position(0).limit(WORDS * 4); }
     ByteBuffer roofBytes() { refreshBytes(); return leavesBytes.position(0).limit(WORDS * 4); }
 
     /** highest map row (y) holding anything that blocks sunlight, -1 = none */
@@ -91,12 +100,14 @@ final class BlockShadowMap {
         // layer 2 ("leavesBytes"): open blocks with little sky light - the cave / deep-indoors test
         java.nio.IntBuffer a = solidBytes.clear().asIntBuffer();
         java.nio.IntBuffer b = leavesBytes.clear().asIntBuffer();
+        java.nio.IntBuffer c = skyHiBytes.clear().asIntBuffer();
         int top = -1;
         int perRow = SIZE * SIZE / 32;
         for (int w = 0; w < WORDS; w++) {
             int any = solid[w] | leaves[w];
             a.put(any);
-            b.put(dark[w]);
+            b.put(skyLo[w]);
+            c.put(skyHi[w]);
             if (any != 0) top = Math.max(top, w / perRow);
         }
         maxY = top;
@@ -106,7 +117,7 @@ final class BlockShadowMap {
     }
 
     private void shift(int nox, int noy, int noz) {
-        int[] ns = new int[WORDS], nl = new int[WORDS], nd = new int[WORDS];
+        int[] ns = new int[WORDS], nl = new int[WORDS], nd = new int[WORDS], nh = new int[WORDS];
         boolean[] nr = new boolean[ready.length];
         for (int sy = 0; sy < S; sy++) for (int sz = 0; sz < S; sz++) for (int sx = 0; sx < S; sx++) {
             // where this new section sits in the old map
@@ -118,11 +129,12 @@ final class BlockShadowMap {
                 int to = index(sx * 16 + x, sy * 16 + y, sz * 16 + z);
                 if (get(solid, from)) set(ns, to);
                 if (get(leaves, from)) set(nl, to);
-                if (get(dark, from)) set(nd, to);
+                if (get(skyLo, from)) set(nd, to);
+                if (get(skyHi, from)) set(nh, to);
             }
             nr[sectionIndex(sx, sy, sz)] = true;
         }
-        solid = ns; leaves = nl; dark = nd; ready = nr;
+        solid = ns; leaves = nl; skyLo = nd; skyHi = nh; ready = nr;
         ox = nox; oy = noy; oz = noz;
         dirty = true; version++;
     }
@@ -155,16 +167,17 @@ final class BlockShadowMap {
                     }
                 }
             }
-            boolean isDark = false;
+            int step = 0;
             if (!isSolid && !isLeaf) {
                 pos.set(wx + x, wy + y, wz + z);
-                isDark = level.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos) < DARK_SKY;
+                step = skyStep(level.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos));
             }
             int i = index(sx * 16 + x, sy * 16 + y, sz * 16 + z);
             changed |= put(solid, i, isSolid);
             changed |= put(leaves, i, isLeaf);
             // sky light changes don't move shadows: only the upload needs refreshing
-            if (put(dark, i, isDark)) dirty = true;
+            if (put(skyLo, i, (step & 1) != 0)) dirty = true;
+            if (put(skyHi, i, (step & 2) != 0)) dirty = true;
         }
         ready[si] = true;
         if (changed) { dirty = true; version++; }

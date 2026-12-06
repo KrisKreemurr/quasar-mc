@@ -415,6 +415,7 @@ public final class PlayerShadows {
             ub.putFloat(288, 1f / TERRAIN_SIZE).putFloat(292, terrainOn ? 1f : 0f);
             GpuBufferSlice blockSolid = encoder.transientMemory().uploadGpu(blocks.blockingBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice blockLeaves = encoder.transientMemory().uploadGpu(blocks.roofBytes(), 256, GpuBuffer.USAGE_UNIFORM);
+            GpuBufferSlice blockSkyHi = encoder.transientMemory().uploadGpu(blocks.skyHiBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
             GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
             // (the terrain sampler needs an image even when block shadows are off: the player map stands in)
@@ -429,6 +430,7 @@ public final class PlayerShadows {
                 pass.setUniform("PlayerDepth", dataDepthView, sampler);
                 pass.setUniform("BlockSolid", blockSolid);
                 pass.setUniform("BlockLeaves", blockLeaves);
+                pass.setUniform("BlockSkyHi", blockSkyHi);
                 pass.setUniform("ShadowUniforms", uniforms);
                 pass.setVertexBuffer(0, vertices);
                 pass.draw(6, 1, 0, 0);
@@ -789,6 +791,7 @@ public final class PlayerShadows {
                         .withUniform("PlayerDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("BlockSolid", UniformType.UNIFORM_BUFFER)
                         .withUniform("BlockLeaves", UniformType.UNIFORM_BUFFER)
+                        .withUniform("BlockSkyHi", UniformType.UNIFORM_BUFFER)
                         .build())
                 .withCull(false)
                 .withPolygonMode(PolygonMode.FILL)

@@ -27,7 +27,8 @@ layout(std140) uniform ShadowUniforms
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
 layout(std140) uniform BlockSolid { uvec4 solidBits[2048]; };  // blocks sunlight: solid blocks and leaves
-layout(std140) uniform BlockLeaves { uvec4 leafBits[2048]; };  // open blocks with sky light < 10 (cave test)
+layout(std140) uniform BlockLeaves { uvec4 leafBits[2048]; };  // sky light step, low bit
+layout(std140) uniform BlockSkyHi { uvec4 skyHiBits[2048]; };  // sky light step, high bit
 
 layout(location = 0) in vec2 vNdc;
 
@@ -69,14 +70,23 @@ bool mapBit(bool roofLayer, ivec3 c)
     return (word & bit) != 0u;
 }
 
-// caves and deep indoors: the open block in front of the surface has little sky light (below 10). Vanilla's sky light
-// already darkens those, so no sun shadow is added there. Overhangs, pits and cave mouths keep high sky light and get
-// their shadows normally (a "solid block straight above" test wrongly removed shadows under overhangs).
-bool underRoof(vec3 pos)
+bool skyHiBit(ivec3 c)
 {
-    if (uMap.w < 0.5) return false;
-    vec3 local = pos + uCamFrac.xyz + uMap.xyz; // map coordinates in blocks
-    return mapBit(true, ivec3(floor(local)));
+    if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(64)))) return false;
+    int i = c.x + 64 * (c.z + 64 * c.y);
+    int w = i >> 5;
+    return (skyHiBits[w >> 2][w & 3] & (1u << uint(i & 31))) != 0u;
+}
+
+// how much sun shadow the open block in front of the surface gets, by its sky light: open sky 1, 10-12: 0.75,
+// 6-9: 0.4, below 6: 0. Vanilla already darkens caves and deep indoors gradually; fading with it leaves no hard edge
+// at cave mouths (and overhangs / pits keep their shadows).
+float skyShadowFactor(vec3 pos)
+{
+    if (uMap.w < 0.5) return 1.0;
+    ivec3 c = ivec3(floor(pos + uCamFrac.xyz + uMap.xyz));
+    int step = (mapBit(true, c) ? 1 : 0) + (skyHiBit(c) ? 2 : 0);
+    return step == 0 ? 1.0 : step == 1 ? 0.75 : step == 2 ? 0.4 : 0.0;
 }
 
 // fraction of a 2x2 neighbourhood of the cached terrain map that is in shadow (same filter as the hard player style)
@@ -247,7 +257,7 @@ void main()
         float fade = 1.0 - smoothstep(20.0, 26.0, length(p.xz));
         if (fade > 0.0) cov = max(cov, terrainCoverage(p + nrm * uParams.z) * fade);
     }
-    if (cov > 0.0 && underRoof(p + nrm * 0.5)) discard; // the open block in front of the face
+    if (cov > 0.0) cov *= skyShadowFactor(p + nrm * 0.5); // the open block in front of the face
     if (cov <= 0.0) discard;
     fragColor = vec4(0.0, 0.0, 0.0, uParams.x * cov);
 }
