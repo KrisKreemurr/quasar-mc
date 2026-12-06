@@ -7,6 +7,8 @@
 
 uniform sampler2D MainDepth;
 uniform sampler2D ShadowDepth;
+uniform sampler2D PlayerData;  // players: camera-relative skin-pixel centre (xyz) + packed true normal (w, 0 = none)
+uniform sampler2D PlayerDepth; // the depth those players were drawn at
 
 layout(std140) uniform ShadowUniforms
 {
@@ -22,6 +24,8 @@ layout(location = 0) in vec2 vNdc;
 
 layout(location = 0) out vec4 fragColor;
 
+vec2 gFlip;
+
 vec3 worldAt(ivec2 px, vec2 ndc)
 {
     float d = texelFetch(MainDepth, px, 0).r;
@@ -35,17 +39,49 @@ vec3 snapAxes(vec3 q, bvec3 axes, float n)
     return mix(q, s, vec3(axes));
 }
 
+vec3 unpackNormal(float w)
+{
+    float v = w - 1.0;
+    float zSign = 1.0;
+    if (v >= 65536.0) { v -= 65536.0; zSign = -1.0; }
+    float y = floor(v / 256.0);
+    float x = v - y * 256.0;
+    vec2 xy = vec2(x, y) / 255.0 * 2.0 - 1.0;
+    return normalize(vec3(xy, zSign * sqrt(max(0.0, 1.0 - dot(xy, xy)))));
+}
+
+bool inShadow(vec3 pos)
+{
+    vec4 sc = uShadowViewProj * vec4(pos, 1.0);
+    vec3 sn = sc.xyz / sc.w;
+    if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) return false;
+    vec2 uv = 0.5 + 0.5 * sn.xy * gFlip;
+    // reverse-Z: larger = nearer the sun. 0 = nothing drawn there.
+    return textureLod(ShadowDepth, uv, 0.0).r > sn.z + uParams.y;
+}
+
 void main()
 {
     // derivatives first (before any discard): one pixel step in clip space, and which way clip-space y runs on screen
     vec2 sx = dFdx(vNdc);
     vec2 sy = dFdy(vNdc);
-    vec2 flip = vec2(sx.x < 0.0 ? -1.0 : 1.0, sy.y < 0.0 ? -1.0 : 1.0);
+    gFlip = vec2(sx.x < 0.0 ? -1.0 : 1.0, sy.y < 0.0 ? -1.0 : 1.0);
 
     ivec2 size = ivec2(uScreen.xy);
     ivec2 px = clamp(ivec2(gl_FragCoord.xy), ivec2(0), size - 1);
     float d = texelFetch(MainDepth, px, 0).r;
     if (d <= 0.0) discard; // sky (reverse-Z: cleared to 0)
+
+    // players: their own skin-pixel centres and true normals (where the visible surface is the one in the data)
+    vec4 pdata = texelFetch(PlayerData, px, 0);
+    float pdepth = texelFetch(PlayerDepth, px, 0).r;
+    if (pdata.w > 0.5 && abs(pdepth - d) <= max(1e-7, d * 1e-4)) {
+        vec3 pn = unpackNormal(pdata.w);
+        if (dot(pn, uSun.xyz) < 0.08) discard;
+        if (!inShadow(pdata.xyz + pn * uParams.z)) discard;
+        fragColor = vec4(0.0, 0.0, 0.0, uParams.x);
+        return;
+    }
 
     vec3 p = worldAt(px, vNdc);
     // surface direction from the neighbours, taking the closer one on each axis so edges between objects do not mix
@@ -92,9 +128,7 @@ void main()
         vec3 sn = sc.xyz / sc.w;
         if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) continue;
         samples++;
-        vec2 uv = 0.5 + 0.5 * sn.xy * flip;
-        // reverse-Z: larger = nearer the sun. 0 = nothing drawn there.
-        if (textureLod(ShadowDepth, uv, 0.0).r > sn.z + uParams.y) hits++;
+        if (inShadow(ps + o)) hits++;
     }
     if (samples == 0 || hits * 2 < max(samples, 2)) discard;
 

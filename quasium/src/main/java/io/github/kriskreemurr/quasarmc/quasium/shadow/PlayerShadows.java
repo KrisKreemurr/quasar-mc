@@ -12,6 +12,9 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.renderpearl.api.pipeline.PolygonMode;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -36,6 +39,8 @@ import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.neoforged.neoforge.client.pipeline.PipelineModifier;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -58,6 +63,10 @@ import java.util.OptionalDouble;
  * <li><b>Shadow map.</b> Every frame the players near the camera are drawn from the sun's point of view (orthographic,
  *     reverse-Z) into a small depth image, with their normal entity pipelines: transparent texture pixels are cut out,
  *     so holes in a skin or Figura avatar cast holes. Terrain is never drawn into it.</li>
+ * <li><b>Player data.</b> The players near the camera are drawn again from the main camera through a NeoForge pipeline
+ *     modifier ({@link #DATA}) that swaps the vanilla entity shader for {@code core/entity_gbuffer}: each pixel stores the
+ *     camera-relative position of the centre of the skin pixel it shows plus the model's true normal. Player surfaces
+ *     are then shadowed by their own skin pixels, with an exact facing test, instead of from a guess off the depth image.</li>
  * <li><b>Apply.</b> After the world pass (before the hand and HUD), a full-screen pass rebuilds each pixel's world
  *     position from the main depth image, snaps it to the centre of the block-texture pixel it lies on (the
  *     {@link QuasiumConfig#playerShadows} grid, 16 or 32 per block, on axis-aligned faces), and looks it up in the
@@ -80,6 +89,14 @@ public final class PlayerShadows {
     private static RenderBuffers buffers;
     private static RenderPipeline pipeline;
     private static GpuSampler sampler;
+    /** NeoForge pipeline modifier: entity pipelines -> the player shadow data variant (registered in QuasiumClient) */
+    public static final ResourceKey<PipelineModifier> DATA = ResourceKey.create(PipelineModifier.MODIFIERS_KEY,
+            Identifier.fromNamespaceAndPath(Quasium.MODID, "player_shadow_data"));
+    private static final Identifier ENTITY_VSH = Identifier.withDefaultNamespace("core/entity");
+    private static final Identifier DATA_SHADER = Identifier.fromNamespaceAndPath(Quasium.MODID, "core/entity_gbuffer");
+    private static GpuTexture dataColor, dataDepth;
+    private static GpuTextureView dataColorView, dataDepthView;
+    private static int dataW, dataH;
     private static GpuTexture color, depth;
     private static GpuTextureView colorView, depthView;
     private static int mapSize;
@@ -242,6 +259,12 @@ public final class PlayerShadows {
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
+        }
+
+        // --- player data (skin-pixel positions and true normals) from the main camera -----------------------------
+        try {
+            drawPlayerData(mc, erd, level, main, cam, partialTick, w, h, device, encoder);
+        } finally {
             buffers.endFrame();
         }
 
@@ -275,12 +298,105 @@ public final class PlayerShadows {
                 pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
                 pass.setUniform("MainDepth", mainDepth, sampler);
                 pass.setUniform("ShadowDepth", depthView, sampler);
+                pass.setUniform("PlayerData", dataColorView, sampler);
+                pass.setUniform("PlayerDepth", dataDepthView, sampler);
                 pass.setUniform("ShadowUniforms", uniforms);
                 pass.setVertexBuffer(0, vertices);
                 pass.draw(6, 1, 0, 0);
             }
         }
         return casters;
+    }
+
+    /**
+     * Draws the players near the camera into the player data images with the main camera, through the {@link #DATA}
+     * pipeline modifier. Extracted as the main view extracts them (first-person mods included), so the data lines up
+     * with what the main view drew; the apply pass only trusts it where its depth matches the main depth.
+     */
+    private static void drawPlayerData(Minecraft mc, EntityRenderDispatcher erd, ClientLevel level, CameraRenderState main,
+                                       Vec3 cam, float partialTick, int w, int h, GpuDevice device,
+                                       CommandEncoder encoder) {
+        ensureData(device, w, h);
+        encoder.clearColorAndDepthTextures(dataColor, new Vector4f(0f, 0f, 0f, 0f), dataDepth, 0.0);
+        SubmitNodeStorage storage = new SubmitNodeStorage();
+        PoseStack pose = new PoseStack();
+        double r = COVERAGE * 0.5 + 4.0;
+        int n = 0;
+        for (Entity p : level.players()) {
+            if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r * r) continue;
+            EntityRenderState state = erd.extractEntity(p, partialTick);
+            stripForShadowMap(state);
+            erd.submit(state, main, state.x - cam.x, state.y - cam.y, state.z - cam.z, pose, storage);
+            n++;
+        }
+        if (n == 0) return;
+        GpuBufferSlice projSlice;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer pb = stack.calloc(64);
+            main.projectionMatrix.get(pb);
+            projSlice = encoder.transientMemory().uploadGpu(pb, 256, GpuBuffer.USAGE_UNIFORM);
+        }
+        RenderSystem.backupProjectionMatrix();
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        try {
+            RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.PERSPECTIVE);
+            modelView.set(main.viewRotationMatrix);
+            RenderSystem.renderWithPipelineModifier(DATA, () -> {
+                FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
+                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow data", dataColorView,
+                        Optional.empty(), dataDepthView, OptionalDouble.empty())) {
+                    RenderSystem.bindDefaultUniforms(pass);
+                    frame.executeSolid(pass);
+                    frame.executeTranslucent(pass);
+                } finally {
+                    frame.close();
+                }
+            });
+        } finally {
+            modelView.popMatrix();
+            RenderSystem.restoreProjectionMatrix();
+        }
+    }
+
+    /**
+     * The {@link #DATA} modifier. Vanilla entity pipelines get the data shaders (same defines and bindings, so every
+     * entity render type works unchanged) writing to an RGBA32F target with their own depth; anything else drawn in that
+     * pass (name tags, glint, blob shadows) keeps its shaders but writes nothing.
+     */
+    public static RenderPipeline modify(RenderPipeline pipeline, Identifier name) {
+        int targets = pipeline.getColorTargetStates().size();
+        boolean entity = ENTITY_VSH.equals(pipeline.getShaders().get(ShaderType.VERTEX))
+                && !pipeline.getLocation().getPath().contains("oit") && targets == 1;
+        RenderPipeline.Builder b = pipeline.toBuilder().withLocation(name);
+        if (entity) {
+            b.withVertexShader(DATA_SHADER)
+                    .withFragmentShader(DATA_SHADER)
+                    .withColorTargetState(0, new ColorTargetState(Optional.empty(), GpuFormat.RGBA32_FLOAT,
+                            ColorTargetState.WRITE_ALL))
+                    .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true));
+        } else {
+            b.withColorTargetState(0, new ColorTargetState(Optional.empty(), GpuFormat.RGBA32_FLOAT,
+                    ColorTargetState.WRITE_NONE));
+            for (int i = 1; i < targets; i++) b.withUnusedColorTargetState(i);
+            b.withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false));
+        }
+        return b.build();
+    }
+
+    private static void ensureData(GpuDevice device, int w, int h) {
+        if (dataColor != null && dataW == w && dataH == h) return;
+        if (dataColorView != null) dataColorView.close();
+        if (dataDepthView != null) dataDepthView.close();
+        if (dataColor != null) dataColor.close();
+        if (dataDepth != null) dataDepth.close();
+        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
+        dataColor = device.createTexture("quasium_player_shadow_data", usage, GpuFormat.RGBA32_FLOAT, w, h, 1, 1);
+        dataDepth = device.createTexture("quasium_player_shadow_data_depth", usage, GpuFormat.D32_FLOAT, w, h, 1, 1);
+        dataColorView = device.createTextureView(dataColor);
+        dataDepthView = device.createTextureView(dataDepth);
+        dataW = w;
+        dataH = h;
     }
 
     /** whether sunlight reaches {@code eye}: a short march towards the sun through solid blocks and leaves */
@@ -371,6 +487,8 @@ public final class PlayerShadows {
                         .withUniform("MainDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("ShadowDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("ShadowUniforms", UniformType.UNIFORM_BUFFER)
+                        .withUniform("PlayerData", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("PlayerDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .build())
                 .withCull(false)
                 .withPolygonMode(PolygonMode.FILL)
