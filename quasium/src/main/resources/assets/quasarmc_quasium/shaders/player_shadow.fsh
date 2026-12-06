@@ -59,13 +59,17 @@ void main()
     nrm = normalize(nrm);
     if (dot(nrm, p) > 0.0) nrm = -nrm; // face the camera (which sits at the origin)
 
-    // snap to the texture-pixel grid of the face (block faces are axis-aligned; curved or turned surfaces are left as is)
+    // snap to the texture-pixel grid of the face. Block faces are axis-aligned, but a normal rebuilt from depth is
+    // noisy at grazing angles, so take the nearest axis whenever it clearly leads (a strict test left unsnapped pixels
+    // that showed as fine streaks along shadow edges), and use that clean axis for the offset too.
     vec3 an = abs(nrm);
     vec3 q = p + uCamFrac.xyz;
-    if (max(an.x, max(an.y, an.z)) > 0.97) {
-        bvec3 axes = an.x >= an.y && an.x >= an.z ? bvec3(false, true, true)
-                   : (an.y >= an.z ? bvec3(true, false, true) : bvec3(true, true, false));
-        q = snapAxes(q, axes, uCamFrac.w);
+    float lead = max(an.x, max(an.y, an.z));
+    if (lead > 0.75) {
+        vec3 axis = an.x >= an.y && an.x >= an.z ? vec3(1.0, 0.0, 0.0)
+                  : (an.y >= an.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+        q = snapAxes(q, not(bvec3(axis)), uCamFrac.w);
+        nrm = axis * sign(dot(nrm, axis));
     }
     vec3 ps = q - uCamFrac.xyz + nrm * uParams.z;
 
