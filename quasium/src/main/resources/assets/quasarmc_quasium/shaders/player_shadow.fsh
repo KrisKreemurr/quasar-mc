@@ -6,7 +6,8 @@
 // with block textures), then look it up in the players' shadow map seen from the sun.
 
 uniform sampler2D MainDepth;
-uniform sampler2D ShadowDepth;
+uniform sampler2D ShadowDepth;   // players, redrawn every frame
+uniform sampler2D TerrainDepth;  // terrain, cached (redrawn on sun steps / movement / block changes)
 uniform sampler2D PlayerData;  // players: camera-relative skin-pixel centre (xyz) + packed true normal (w, 0 = none)
 uniform sampler2D PlayerDepth; // the depth those players were drawn at
 
@@ -20,6 +21,8 @@ layout(std140) uniform ShadowUniforms
     vec4 uSun;            // xyz = direction towards the sun
     vec4 uMap;            // xyz = camera's block corner relative to the block map origin, w = block shadows on
     vec4 uMap2;           // x = highest map row with anything that blocks sunlight (-1 = none)
+    mat4 uTerrainViewProj; // camera-relative world -> cached terrain map clip space
+    vec4 uTerrainParams;   // x = 1 / terrain map size, y = terrain map valid
 };
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
@@ -78,6 +81,23 @@ bool underRoof(vec3 pos)
         if (mapBit(true, cell + ivec3(0, k, 0))) return true;
     }
     return false;
+}
+
+// fraction of a 2x2 neighbourhood of the cached terrain map that is in shadow (same filter as the hard player style)
+float terrainCoverage(vec3 pos)
+{
+    vec4 sc = uTerrainViewProj * vec4(pos, 1.0);
+    vec3 sn = sc.xyz / sc.w;
+    if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) return 0.0;
+    vec2 uv = 0.5 + 0.5 * sn.xy * gFlip;
+    float ref = sn.z + uParams.y;
+    float t = uTerrainParams.x;
+    float hits = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 o = vec2((i & 1) == 0 ? -0.5 : 0.5, (i & 2) == 0 ? -0.5 : 0.5) * t;
+        hits += textureLod(TerrainDepth, uv + o, 0.0).r > ref ? 1.0 : 0.0;
+    }
+    return hits * 0.25;
 }
 
 bool inShadow(vec3 pos)
@@ -226,8 +246,12 @@ void main()
         if (style == 0) cov = cov >= 0.5 ? 1.0 : 0.0;
     }
     // block shadows come from the terrain in the shadow map: none indoors / in caves, and faded before the map's edge
+    if (uTerrainParams.y > 0.5 && cov < 1.0) {
+        // terrain from the cached map, faded out before its edge (it is centred within a few blocks of the camera)
+        float fade = 1.0 - smoothstep(20.0, 26.0, length(p.xz));
+        if (fade > 0.0) cov = max(cov, terrainCoverage(p + nrm * uParams.z) * fade);
+    }
     if (cov > 0.0 && underRoof(p + nrm * 0.02)) discard;
-    if (uMap.w > 0.5) cov *= 1.0 - smoothstep(24.0, 30.0, length(p.xz));
     if (cov <= 0.0) discard;
     fragColor = vec4(0.0, 0.0, 0.0, uParams.x * cov);
 }

@@ -77,7 +77,12 @@ import java.util.OptionalDouble;
  */
 public final class PlayerShadows {
     /** blocks across the shadow map (centred on the camera) */
-    private static final float COVERAGE = 64f;
+    private static final float COVERAGE = 32f;          // player map: blocks across
+    private static final float TERRAIN_COVERAGE = 64f;  // cached terrain map: blocks across
+    private static final int TERRAIN_SIZE = 4096;       // 64 map pixels per block, like the player map
+    private static final double TERRAIN_STEP = Math.toRadians(0.2); // terrain map redraw per sun step
+    private static final double TERRAIN_MOVE = 6.0;     // ...or after the camera moved this far (blocks)
+    private static final long TERRAIN_MAX_AGE = 2_000_000_000L; // ...or at least every 2 s (non-full block edits)
     /** players farther than this from the camera cast no shadow */
     private static final double CASTER_RADIUS = 14.0;
     /** blocks in front of / behind the shadow map centre along the sun direction */
@@ -319,7 +324,7 @@ public final class PlayerShadows {
         CommandEncoder encoder = device.createCommandEncoder();
         ensureTarget(device, size);
         encoder.clearColorAndDepthTextures(color, new Vector4f(0f, 0f, 0f, 0f), depth, 0.0);
-        if (casters > 0 || blockOn) {
+        if (casters > 0) {
         GpuBufferSlice projSlice;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer pb = stack.calloc(64);
@@ -332,8 +337,6 @@ public final class PlayerShadows {
         try {
             RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
             modelView.set(view);
-            // block shadows: the resident terrain (Quasar Meshelium) drawn from the sun into the same map
-            if (blockOn) drawTerrain(sunCam, size);
             if (casters > 0) {
             FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
             try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow map", colorView,
@@ -351,7 +354,10 @@ public final class PlayerShadows {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
-        } // casters > 0 || blockOn
+        } // casters > 0
+
+        // --- cached terrain map ------------------------------------------------------------------------------------
+        if (blockOn) updateTerrain(main, level, cam, time, device, encoder);
 
         // --- player data (skin-pixel positions and true normals) from the main camera -----------------------------
         try {
@@ -386,7 +392,7 @@ public final class PlayerShadows {
             float[][] quad = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
             for (float[] v : quad) vb.putFloat(v[0]).putFloat(v[1]).putFloat(0f);
             vb.flip();
-            ByteBuffer ub = stack.calloc(256);
+            ByteBuffer ub = stack.calloc(512);
             invViewProj.get(0, ub);
             shadowViewProj.get(64, ub);
             ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
@@ -400,15 +406,25 @@ public final class PlayerShadows {
                     .putFloat(200, (float) (Math.floor(cam.z) - blocks.originZ()))
                     .putFloat(204, blockOn ? 1f : 0f);
             ub.putFloat(208, blocks.maxY());
+            // cached terrain map: camera-relative world -> its clip space; x = 1 / size, y = valid
+            boolean terrainOn = blockOn && terrainValid;
+            if (terrainOn) {
+                new Matrix4f(terrainProj).mul(terrainView).translate((float) (cam.x - terrainSunPos.x),
+                        (float) (cam.y - terrainSunPos.y), (float) (cam.z - terrainSunPos.z)).get(224, ub);
+            }
+            ub.putFloat(288, 1f / TERRAIN_SIZE).putFloat(292, terrainOn ? 1f : 0f);
             GpuBufferSlice blockSolid = encoder.transientMemory().uploadGpu(blocks.blockingBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice blockLeaves = encoder.transientMemory().uploadGpu(blocks.roofBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
             GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
+            // (the terrain sampler needs an image even when block shadows are off: the player map stands in)
+            GpuTextureView terrainTex = blockOn && terrainValid ? tDepthView : depthView;
             // colour only: the main depth image is read as a texture, so it must not be attached
             try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadows", mainColor, Optional.empty())) {
                 pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
                 pass.setUniform("MainDepth", mainDepth, sampler);
                 pass.setUniform("ShadowDepth", depthView, sampler);
+                pass.setUniform("TerrainDepth", terrainTex, sampler);
                 pass.setUniform("PlayerData", dataColorView, sampler);
                 pass.setUniform("PlayerDepth", dataDepthView, sampler);
                 pass.setUniform("BlockSolid", blockSolid);
@@ -524,13 +540,107 @@ public final class PlayerShadows {
         dataCleared = false;
     }
 
+    // --- cached terrain shadow map -----------------------------------------------------------------------------------
+    private static GpuTexture tColor, tDepth;
+    private static GpuTextureView tColorView, tDepthView;
+    private static boolean terrainValid;
+    private static double terrainAngle = Double.NaN;
+    private static Vec3 terrainAround, terrainSunPos;
+    private static Matrix4f terrainView, terrainProj;
+    private static long terrainVersion = -1, terrainTime;
+    private static ClientLevel terrainLevel;
+    private static int terrainRedraws;
+
+    /**
+     * Redraws the terrain shadow map only when it is out of date: the sun took a TERRAIN_STEP, the camera moved
+     * TERRAIN_MOVE blocks, the block map changed (loading, block edits), the world changed, or it is 2 s old.
+     */
+    private static void updateTerrain(CameraRenderState main, ClientLevel level, Vec3 cam, double time, GpuDevice device,
+                                      CommandEncoder encoder) {
+        double angle = Math.floor(time / 24000.0 * Math.PI * 2.0 / TERRAIN_STEP) * TERRAIN_STEP;
+        long now = System.nanoTime();
+        boolean stale = !terrainValid || level != terrainLevel || angle != terrainAngle
+                || terrainAround == null || cam.distanceToSqr(terrainAround) > TERRAIN_MOVE * TERRAIN_MOVE
+                || blocks.version() != terrainVersion || now - terrainTime > TERRAIN_MAX_AGE;
+        if (!stale) return;
+        double sx = Math.cos(angle), sy = Math.sin(angle);
+        Matrix4f view = new Matrix4f().lookAlong((float) -sx, (float) -sy, 0f, 0f, 0f, 1f);
+        Vector4f right = view.getRow(0, new Vector4f()), up = view.getRow(1, new Vector4f()),
+                back = view.getRow(2, new Vector4f());
+        double texel = TERRAIN_COVERAGE / TERRAIN_SIZE;
+        double cr = Math.floor(dot(cam, right) / texel) * texel, cu = Math.floor(dot(cam, up) / texel) * texel,
+                cb = dot(cam, back);
+        Vec3 center = new Vec3(right.x * cr + up.x * cu + back.x * cb, right.y * cr + up.y * cu + back.y * cb,
+                right.z * cr + up.z * cu + back.z * cb);
+        float half = TERRAIN_COVERAGE * 0.5f;
+        Matrix4f proj = new Matrix4f().setOrtho(-half, half, -half, half,
+                (float) SUN_DISTANCE + DEPTH_RANGE, (float) SUN_DISTANCE - DEPTH_RANGE, true);
+        Vec3 sunPos = center.add(sx * SUN_DISTANCE, sy * SUN_DISTANCE, 0.0);
+        CameraRenderState c = new CameraRenderState();
+        c.pos = sunPos;
+        c.blockPos = BlockPos.containing(sunPos);
+        c.initialized = true;
+        c.xRot = main.xRot;
+        c.yRot = main.yRot;
+        c.orientation = main.orientation;
+        c.fogType = main.fogType;
+        c.fogData = main.fogData;
+        c.depthFar = main.depthFar;
+        c.hudFov = main.hudFov;
+        c.isFirstPerson = false;
+        c.viewRotationMatrix = view;
+        c.projectionMatrix = proj;
+        Frustum frustum = new Frustum(view, proj);
+        frustum.prepare(sunPos.x, sunPos.y, sunPos.z);
+        c.cullFrustum = frustum;
+
+        if (tColor == null) {
+            int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
+            tColor = device.createTexture("quasium_terrain_shadow_color", usage, GpuFormat.RGBA8_UNORM,
+                    TERRAIN_SIZE, TERRAIN_SIZE, 1, 1);
+            tDepth = device.createTexture("quasium_terrain_shadow_depth", usage, GpuFormat.D32_FLOAT,
+                    TERRAIN_SIZE, TERRAIN_SIZE, 1, 1);
+            tColorView = device.createTextureView(tColor);
+            tDepthView = device.createTextureView(tDepth);
+        }
+        encoder.clearColorAndDepthTextures(tColor, new Vector4f(0f, 0f, 0f, 0f), tDepth, 0.0);
+        GpuBufferSlice projSlice;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer pb = stack.calloc(64);
+            proj.get(pb);
+            projSlice = encoder.transientMemory().uploadGpu(pb, 256, GpuBuffer.USAGE_UNIFORM);
+        }
+        RenderSystem.backupProjectionMatrix();
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        try {
+            RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
+            modelView.set(view);
+            drawTerrain(c, tColorView, tDepthView, TERRAIN_SIZE);
+        } finally {
+            modelView.popMatrix();
+            RenderSystem.restoreProjectionMatrix();
+        }
+        terrainView = view;
+        terrainProj = proj;
+        terrainSunPos = sunPos;
+        terrainAround = cam;
+        terrainAngle = angle;
+        terrainLevel = level;
+        terrainVersion = blocks.version();
+        terrainTime = now;
+        terrainValid = drawTerrainMethod != null;
+        terrainRedraws++;
+    }
+
     // Quasar Meshelium's portal-view hook: draws the resident opaque terrain from any camera
     private static java.lang.reflect.Method drawTerrainMethod;
     private static java.lang.reflect.Field renderDistanceField;
     private static boolean terrainLooked;
     static int lastTerrainSections;
 
-    private static void drawTerrain(CameraRenderState sunCam, int size) {
+    private static void drawTerrain(CameraRenderState sunCam, GpuTextureView colorTarget, GpuTextureView depthTarget,
+                                    int size) {
         if (!terrainLooked) {
             terrainLooked = true;
             try {
@@ -552,7 +662,7 @@ public final class PlayerShadows {
                 previous = renderDistanceField.getInt(null);
                 renderDistanceField.setInt(null, (int) Math.ceil((SUN_DISTANCE + COVERAGE) / 16.0) + 1);
             }
-            drawTerrainMethod.invoke(null, sunCam, colorView, depthView, size, size);
+            drawTerrainMethod.invoke(null, sunCam, colorTarget, depthTarget, size, size);
         } catch (Throwable t) {
             drawTerrainMethod = null;
             Quasium.LOGGER.warn("[Quasium] block shadows: terrain draw failed, turned off ({})", t.toString());
@@ -674,6 +784,7 @@ public final class PlayerShadows {
                         .withUniform("MainDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("ShadowDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("ShadowUniforms", UniformType.UNIFORM_BUFFER)
+                        .withUniform("TerrainDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("PlayerData", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("PlayerDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("BlockSolid", UniformType.UNIFORM_BUFFER)
@@ -702,7 +813,11 @@ public final class PlayerShadows {
         } else if (failed) {
             line = "Player shadows: failed (see log)";
         } else {
-            line = String.format("Player shadows: on, %.1f casters, CPU %.3f ms", sumCasters / (double) frames, sumNs / 1e6 / frames);
+            double secs = (now - windowStart) / 1e9;
+            int redraws = terrainRedraws;
+            terrainRedraws = 0;
+            line = String.format("Shadows: on, terrain map %.1f redraws/s, %.1f casters, CPU %.3f ms",
+                    redraws / secs, sumCasters / (double) frames, sumNs / 1e6 / frames);
         }
         sumNs = sumCasters = frames = 0;
         windowStart = now;

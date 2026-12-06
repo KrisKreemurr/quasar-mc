@@ -37,6 +37,10 @@ final class BlockShadowMap {
     private final ByteBuffer solidBytes = ByteBuffer.allocateDirect(WORDS * 4).order(ByteOrder.LITTLE_ENDIAN);
     private final ByteBuffer leavesBytes = ByteBuffer.allocateDirect(WORDS * 4).order(ByteOrder.LITTLE_ENDIAN);
     private boolean dirty = true;
+    /** bumped whenever the map's contents change (block changes, loading, moving) */
+    private long version;
+
+    long version() { return version; }
 
     int originX() { return ox; }
     int originY() { return oy; }
@@ -53,7 +57,7 @@ final class BlockShadowMap {
             java.util.Arrays.fill(leaves, 0);
             java.util.Arrays.fill(ready, false);
             ox = nox; oy = noy; oz = noz;
-            dirty = true;
+            dirty = true; version++;
         } else if (nox != ox || noy != oy || noz != oz) {
             shift(nox, noy, noz);
         }
@@ -115,7 +119,7 @@ final class BlockShadowMap {
         }
         solid = ns; leaves = nl; ready = nr;
         ox = nox; oy = noy; oz = noz;
-        dirty = true;
+        dirty = true; version++;
     }
 
     private void read(int si) {
@@ -151,7 +155,7 @@ final class BlockShadowMap {
             changed |= put(leaves, i, isLeaf);
         }
         ready[si] = true;
-        if (changed) dirty = true;
+        if (changed) { dirty = true; version++; }
     }
 
     private static int sectionIndex(int sx, int sy, int sz) { return sx + S * (sz + S * sy); }
