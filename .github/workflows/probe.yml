@@ -13,12 +13,13 @@ jobs:
       - run: chmod +x gradlew && ./gradlew :quasium:compileJava --no-configuration-cache -q || true
       - name: Find jars
         run: |
-          find / -name "*.jar" 2>/dev/null | grep -iE "neoforge-26|minecraft-client|merged|sources" | grep -v "/proc/" | head -40
+          ls -la build/moddev build/moddev/artifacts */build/moddev 2>/dev/null || true
+          find / -name "*.jar" -size +15M 2>/dev/null | grep -v -E "/proc/|android|hostedtoolcache" | head -40
       - name: Collect sources
         run: |
           set -x
-          SRC=$(find / -name "*.jar" 2>/dev/null | grep -iE "neoforge-26.*sources\.jar|minecraft.*sources\.jar" | head -1)
-          BIN=$(find / -name "*.jar" 2>/dev/null | grep -iE "neoforge-26.*merged\.jar|neoforge-26.3.0.115\.jar|minecraft-client-patched.*\.jar" | grep -v sources | head -1)
+          SRC=$(find / -name "*.jar" -size +15M 2>/dev/null | grep -v -E "/proc/|android|hostedtoolcache" | grep -i sources | head -1)
+          BIN=$(find / -name "*.jar" -size +15M 2>/dev/null | grep -v -E "/proc/|android|hostedtoolcache|sources|universal|userdev" | grep -iE "neoforge|minecraft" | head -1)
           echo "SRC=$SRC BIN=$BIN"
           mkdir -p out
           if [ -n "$SRC" ]; then
