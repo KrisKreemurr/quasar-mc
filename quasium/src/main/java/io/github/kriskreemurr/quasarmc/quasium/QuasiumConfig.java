@@ -40,6 +40,8 @@ public final class QuasiumConfig {
     public static volatile boolean blockShadows = true;
     /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */
     public static volatile boolean selfShadows = false;
+    /** Smooth camera (Voices of the Void style): 0 off, 1 snappy, 2 smooth. */
+    public static volatile int smoothCamera = 1;
 
     /** Colour grading (percent). Saturation 0..200 (100 = unchanged), contrast 50..150 (100 = unchanged),
      * whiteness 0..100 (50 = unchanged; higher = bright colours reach white sooner). */
@@ -81,6 +83,7 @@ public final class QuasiumConfig {
             String ps = p.getProperty("playerShadows", "true");
             playerShadows = !(ps.equals("false") || ps.equals("0"));
             blockShadows = Boolean.parseBoolean(p.getProperty("blockShadows", "true"));
+            smoothCamera = clamp(Integer.parseInt(p.getProperty("smoothCamera", "1")), 0, 2);
             selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
             contrast = clamp(Integer.parseInt(p.getProperty("contrast", "100")), 50, 150);
@@ -105,6 +108,7 @@ public final class QuasiumConfig {
         p.setProperty("playerShadows", Boolean.toString(playerShadows));
         p.setProperty("blockShadows", Boolean.toString(blockShadows));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
+        p.setProperty("smoothCamera", Integer.toString(smoothCamera));
         p.setProperty("saturation", Integer.toString(saturation));
         p.setProperty("contrast", Integer.toString(contrast));
         p.setProperty("whiteness", Integer.toString(whiteness));

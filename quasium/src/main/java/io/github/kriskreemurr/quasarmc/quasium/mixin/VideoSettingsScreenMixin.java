@@ -295,6 +295,15 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .width(150)
                 .build();
         this.list.addSmall(playerShadows, blockShadows);
+        Button smoothCamera = Button.builder(quasium$smoothCameraLabel(), button -> {
+                    QuasiumConfig.smoothCamera = (QuasiumConfig.smoothCamera + 1) % 3;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$smoothCameraLabel());
+                })
+                .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.smooth_camera.tooltip")))
+                .width(150)
+                .build();
+        this.list.addSmall(smoothCamera, null);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -337,6 +346,14 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         return CommonComponents.optionNameValue(
                 Component.translatable("quasarmc_quasium.options.panorama_start"),
                 Component.translatable("quasarmc_quasium.options.blocks", QuasiumConfig.panoramaStart));
+    }
+
+    @Unique
+    private static Component quasium$smoothCameraLabel() {
+        String[] keys = {"options.off", "quasarmc_quasium.options.smooth_camera.snappy",
+                "quasarmc_quasium.options.smooth_camera.smooth"};
+        return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.smooth_camera"),
+                Component.translatable(keys[QuasiumConfig.smoothCamera]));
     }
 
     @Unique
