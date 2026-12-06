@@ -26,7 +26,8 @@
     "SectionCompilerResultsMixin",
     "SectionCopyAccessor",
     "SubmitNodeCollectionTintMixin",
-    "VideoSettingsScreenMixin"
+    "VideoSettingsScreenMixin",
+    "MouseHandlerSmoothMixin"
   ],
   "injectors": {
     "defaultRequire": 1
