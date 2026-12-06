@@ -57,6 +57,13 @@ public final class RoundLight {
     private static final int N2 = N * N;
     private static final int MAX = 15 * 16;          // light in sixteenths of a level
     private static final int COST1 = 16, COST2 = 23, COST3 = 28; // 16·1, 16·√2, 16·√3
+    /**
+     * Safety cap: a section whose spread would be huge (many lights in a wide box, several colours) uses the cheap path:
+     * vanilla's light level with the sources' colours mixed per block by distance (only the 16³ section, no spread).
+     * Crowded light fills a space evenly anyway, so roundness there is invisible; colour mixes are kept.
+     */
+    private static final int CAP_SEEDS = 32;
+    private static final long CAP_WORK = 200_000; // box cells x colour channels
 
     /** The cells we read back: the section plus one block around it (smooth lighting samples neighbours). */
     private static final int T_MIN = 15, T_MAX = 32;
@@ -81,7 +88,7 @@ public final class RoundLight {
     // F3 split: where the time goes (scan = every build, spread/colors = lit builds only)
     private static final AtomicLong scanNanos = new AtomicLong(), spreadNanos = new AtomicLong(),
             exportNanos = new AtomicLong(), seedsTotal = new AtomicLong(), boxCells = new AtomicLong(),
-            threeChannel = new AtomicLong(), onRenderThread = new AtomicLong();
+            threeChannel = new AtomicLong(), onRenderThread = new AtomicLong(), cappedBuilds = new AtomicLong();
     private static final Map<Object, LongAdder> seedsBySource = new ConcurrentHashMap<>();
     private static final Object MOVING = new Object();
     private static final AtomicLong flatLavaBuilds = new AtomicLong();
@@ -112,6 +119,8 @@ public final class RoundLight {
         /** Nether lava near the section: not spread, colored at export from vanilla's light level. */
         boolean flatLava;
         float[] flatLavaColor;
+        /** too much light work for this section: cheap path (see CAP_SEEDS / CAP_WORK) */
+        boolean capped;
         int[] seedIdx = new int[64];
         int[] seedV = new int[64];
         float[][] seedColor = new float[64][];
@@ -170,7 +179,14 @@ public final class RoundLight {
         if (Thread.currentThread() == renderThread) onRenderThread.incrementAndGet();
         try {
             boolean round = compute(w, section, region);
-            if (round || w.flatLava) {
+            if (w.capped) {
+                lit.incrementAndGet();
+                cappedBuilds.incrementAndGet();
+                long e0 = System.nanoTime();
+                int[] colors = exportCheap(w, region);
+                exportNanos.addAndGet(System.nanoTime() - e0);
+                ColorBridge.submit(section, colors, seq);
+            } else if (round || w.flatLava) {
                 if (round) w.region = region;
                 lit.incrementAndGet();
                 if (w.flatLava) flatLavaBuilds.incrementAndGet();
@@ -230,6 +246,7 @@ public final class RoundLight {
             long seeds = seedsTotal.getAndSet(0), cells = boxCells.getAndSet(0), tri = threeChannel.getAndSet(0);
             long rt = onRenderThread.getAndSet(0);
             long flat = flatLavaBuilds.getAndSet(0);
+            long capped = cappedBuilds.getAndSet(0);
             Object top = null;
             long topCount = 0, allCount = 0;
             for (Map.Entry<Object, LongAdder> e : seedsBySource.entrySet()) {
@@ -250,11 +267,12 @@ public final class RoundLight {
                 String topName = top == null ? "-" : top == MOVING ? "moving light"
                         : BuiltInRegistries.BLOCK.getKey((Block) top).getPath();
                 shownSplit = String.format(
-                        "Round light split: scan %.3f ms/build; per lit: spread %.2f, colors %.3f ms, %.1f lights, box %dk cells, 3-color %d%%, flat Nether lava %d%%; render thread %d/s; top light: %s (%d%%)",
+                        "Round light split: scan %.3f ms/build; per lit: spread %.2f, colors %.3f ms, %.1f lights, box %dk cells, 3-color %d%%, flat Nether lava %d%%, capped %d%%; render thread %d/s; top light: %s (%d%%)",
                         sc / 1e6 / b,
                         l == 0 ? 0.0 : sp / 1e6 / l, l == 0 ? 0.0 : ex / 1e6 / l,
                         l == 0 ? 0.0 : (double) seeds / l, l == 0 ? 0 : Math.round(cells / 1000.0 / l),
                         l == 0 ? 0 : Math.round(100.0 * tri / l), l == 0 ? 0 : Math.round(100.0 * flat / l),
+                        l == 0 ? 0 : Math.round(100.0 * capped / l),
                         Math.round(rt / secs),
                         topName, allCount == 0 ? 0 : Math.round(100.0 * topCount / allCount));
             }
@@ -344,7 +362,28 @@ public final class RoundLight {
             any = true;
         }
         scanNanos.addAndGet(System.nanoTime() - scan0);
+        w.capped = false;
         if (!any) return false;
+        if (w.seedCount > CAP_SEEDS) {
+            int x0 = N, y0 = N, z0 = N, x1 = -1, y1 = -1, z1 = -1;
+            boolean oneColor = true;
+            for (int i = 0; i < w.seedCount; i++) {
+                int idx = w.seedIdx[i];
+                int sx = idx % N, sz = (idx / N) % N, sy = idx / N2;
+                int r = (w.seedV[i] + 15) / 16;
+                x0 = Math.min(x0, sx - r); x1 = Math.max(x1, sx + r);
+                y0 = Math.min(y0, sy - r); y1 = Math.max(y1, sy + r);
+                z0 = Math.min(z0, sz - r); z1 = Math.max(z1, sz + r);
+                if (w.seedColor[i] != w.seedColor[0]) oneColor = false;
+            }
+            long cells = (long) (Math.min(N - 1, x1) - Math.max(0, x0) + 1) * (Math.min(N - 1, y1) - Math.max(0, y0) + 1)
+                    * (Math.min(N - 1, z1) - Math.max(0, z0) + 1);
+            if (cells * (oneColor ? 1 : 3) > CAP_WORK) {
+                // the previous lit build's field must still be cleared by the next round build
+                w.capped = true;
+                return false;
+            }
+        }
         long spread0 = System.nanoTime();
         try {
             return spreadAll(w, region);
@@ -427,6 +466,49 @@ public final class RoundLight {
                 Arrays.fill(w.bright, from, to, (short) 0);
                 for (int c = 0; c < 3; c++) Arrays.fill(w.valueC[c], from, to, (short) 0);
             }
+    }
+
+    /**
+     * Cheap path for capped sections: vanilla's block light level, coloured per block by mixing the sources' colours,
+     * each weighted by how much light it could bring there (its level minus the straight-line distance). No spread,
+     * only the section's own 16³ blocks. Same format as {@link #exportColors}.
+     */
+    private static int[] exportCheap(Work w, RenderSectionRegion region) {
+        int[] out = null;
+        float[] lava = w.flatLava ? w.flatLavaColor : null;
+        for (int y = 0; y < 16; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    w.pos.set(w.ox + x + 16, w.oy + y + 16, w.oz + z + 16);
+                    int v = region.getBrightness(LightLayer.BLOCK, w.pos) * 16;
+                    if (v <= 0) continue;
+                    int cx = x + 16, cy = y + 16, cz = z + 16;
+                    float r = 0f, g = 0f, b = 0f;
+                    for (int i = 0; i < w.seedCount; i++) {
+                        int idx = w.seedIdx[i];
+                        int dx = idx % N - cx, dz = (idx / N) % N - cz, dy = idx / N2 - cy;
+                        float reach = w.seedV[i] / 16f - (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        if (reach <= 0f) continue;
+                        float[] c = w.seedColor[i];
+                        r += c[0] * reach;
+                        g += c[1] * reach;
+                        b += c[2] * reach;
+                    }
+                    if (lava != null) { // Nether lava nearby: its colour joins in at vanilla's level
+                        r += lava[0] * v / 16f;
+                        g += lava[1] * v / 16f;
+                        b += lava[2] * v / 16f;
+                    }
+                    float mx = Math.max(r, Math.max(g, b));
+                    int ir, ig, ib;
+                    if (mx <= 0f) { ir = ig = ib = 255; } // no source in reach (light from further away): white
+                    else { ir = Math.round(r / mx * 255f); ig = Math.round(g / mx * 255f); ib = Math.round(b / mx * 255f); }
+                    if (out == null) out = new int[4096];
+                    out[(y * 16 + z) * 16 + x] = ir | (ig << 8) | (ib << 16) | (Math.min(255, v) << 24);
+                }
+            }
+        }
+        return out;
     }
 
     /**
