@@ -124,7 +124,7 @@ public final class FrameGen {
         try {
             Minecraft mc = Minecraft.getInstance();
             // menus, inventory, chat: no inputs, so Streamline pauses generation (no swapchain rebuild for that)
-            if (mc.screen != null) return;
+            if (mc.gui.screen() != null) return;
             RenderTarget main = mc.gameRenderer.mainRenderTarget();
             GpuTextureView mainDepth = main.getDepthTextureView();
             if (mainDepth == null) return;
