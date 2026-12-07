@@ -10,6 +10,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.WaterloggedTransparentBlock;
+import net.minecraft.world.level.block.WeatheringCopper;
+import net.minecraft.world.level.block.WeatheringCopperBarsBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
@@ -30,6 +32,30 @@ public final class Grates {
     public static final Supplier<Block> IRON_GRATE = grate("iron_grate", MapColor.METAL, 5.0f);
     public static final Supplier<Block> GOLD_GRATE_PANE = pane("gold_grate_pane", MapColor.GOLD, 3.0f);
     public static final Supplier<Block> IRON_GRATE_PANE = pane("iron_grate_pane", MapColor.METAL, 5.0f);
+
+    // copper grate panes: oxidize like copper (NeoForge oxidizables/waxables data maps), axe scrapes, honeycomb waxes
+    private static final String[] STAGES = {"", "exposed_", "weathered_", "oxidized_"};
+    private static final MapColor[] STAGE_COLORS = {MapColor.COLOR_ORANGE, MapColor.TERRACOTTA_LIGHT_GRAY,
+            MapColor.WARPED_STEM, MapColor.WARPED_NYLIUM};
+    private static final WeatheringCopper.WeatherState[] STATES = WeatheringCopper.WeatherState.values();
+    @SuppressWarnings("unchecked")
+    public static final Supplier<Block>[] COPPER_GRATE_PANES = new Supplier[4];
+    @SuppressWarnings("unchecked")
+    public static final Supplier<Block>[] WAXED_COPPER_GRATE_PANES = new Supplier[4];
+    static {
+        for (int i = 0; i < 4; i++) {
+            String name = STAGES[i] + "copper_grate_pane";
+            WeatheringCopper.WeatherState state = STATES[i];
+            MapColor color = STAGE_COLORS[i];
+            Supplier<Block> b = BLOCKS.register(name, () -> new WeatheringCopperBarsBlock(state, props(name, color, 3.0f)));
+            item(name, b);
+            COPPER_GRATE_PANES[i] = b;
+            String waxed = "waxed_" + name;
+            Supplier<Block> w = BLOCKS.register(waxed, () -> new IronBarsBlock(props(waxed, color, 3.0f)));
+            item(waxed, w);
+            WAXED_COPPER_GRATE_PANES[i] = w;
+        }
+    }
 
     private Grates() {}
 
@@ -73,6 +99,8 @@ public final class Grates {
                 e.accept(IRON_GRATE_PANE.get());
                 e.accept(GOLD_GRATE.get());
                 e.accept(GOLD_GRATE_PANE.get());
+                for (Supplier<Block> b : COPPER_GRATE_PANES) e.accept(b.get());
+                for (Supplier<Block> b : WAXED_COPPER_GRATE_PANES) e.accept(b.get());
             }
         });
     }

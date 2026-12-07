@@ -1,0 +1,13 @@
+{
+  "values": {
+    "quasarmc_unbound:copper_grate_pane": {
+      "next_oxidation_stage": "quasarmc_unbound:exposed_copper_grate_pane"
+    },
+    "quasarmc_unbound:exposed_copper_grate_pane": {
+      "next_oxidation_stage": "quasarmc_unbound:weathered_copper_grate_pane"
+    },
+    "quasarmc_unbound:weathered_copper_grate_pane": {
+      "next_oxidation_stage": "quasarmc_unbound:oxidized_copper_grate_pane"
+    }
+  }
+}

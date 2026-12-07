@@ -1,0 +1,16 @@
+{
+  "values": {
+    "quasarmc_unbound:copper_grate_pane": {
+      "waxed": "quasarmc_unbound:waxed_copper_grate_pane"
+    },
+    "quasarmc_unbound:exposed_copper_grate_pane": {
+      "waxed": "quasarmc_unbound:waxed_exposed_copper_grate_pane"
+    },
+    "quasarmc_unbound:weathered_copper_grate_pane": {
+      "waxed": "quasarmc_unbound:waxed_weathered_copper_grate_pane"
+    },
+    "quasarmc_unbound:oxidized_copper_grate_pane": {
+      "waxed": "quasarmc_unbound:waxed_oxidized_copper_grate_pane"
+    }
+  }
+}

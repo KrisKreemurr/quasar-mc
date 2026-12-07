@@ -4,6 +4,14 @@
     "quasarmc_unbound:gold_grate",
     "quasarmc_unbound:iron_grate",
     "quasarmc_unbound:gold_grate_pane",
-    "quasarmc_unbound:iron_grate_pane"
+    "quasarmc_unbound:iron_grate_pane",
+    "quasarmc_unbound:copper_grate_pane",
+    "quasarmc_unbound:waxed_copper_grate_pane",
+    "quasarmc_unbound:exposed_copper_grate_pane",
+    "quasarmc_unbound:waxed_exposed_copper_grate_pane",
+    "quasarmc_unbound:weathered_copper_grate_pane",
+    "quasarmc_unbound:waxed_weathered_copper_grate_pane",
+    "quasarmc_unbound:oxidized_copper_grate_pane",
+    "quasarmc_unbound:waxed_oxidized_copper_grate_pane"
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "waxed_copper_grate_pane",
+  "ingredients": [
+    "quasarmc_unbound:copper_grate_pane",
+    "minecraft:honeycomb"
+  ],
+  "result": {
+    "count": 1,
+    "id": "quasarmc_unbound:waxed_copper_grate_pane"
+  }
+}

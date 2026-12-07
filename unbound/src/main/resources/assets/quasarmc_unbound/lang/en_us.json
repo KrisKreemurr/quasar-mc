@@ -41,5 +41,13 @@
   "block.quasarmc_unbound.gold_grate": "Gold Grate",
   "block.quasarmc_unbound.iron_grate": "Iron Grate",
   "block.quasarmc_unbound.gold_grate_pane": "Gold Grate Pane",
-  "block.quasarmc_unbound.iron_grate_pane": "Iron Grate Pane"
+  "block.quasarmc_unbound.iron_grate_pane": "Iron Grate Pane",
+  "block.quasarmc_unbound.copper_grate_pane": "Copper Grate Pane",
+  "block.quasarmc_unbound.waxed_copper_grate_pane": "Waxed Copper Grate Pane",
+  "block.quasarmc_unbound.exposed_copper_grate_pane": "Exposed Copper Grate Pane",
+  "block.quasarmc_unbound.waxed_exposed_copper_grate_pane": "Waxed Exposed Copper Grate Pane",
+  "block.quasarmc_unbound.weathered_copper_grate_pane": "Weathered Copper Grate Pane",
+  "block.quasarmc_unbound.waxed_weathered_copper_grate_pane": "Waxed Weathered Copper Grate Pane",
+  "block.quasarmc_unbound.oxidized_copper_grate_pane": "Oxidized Copper Grate Pane",
+  "block.quasarmc_unbound.waxed_oxidized_copper_grate_pane": "Waxed Oxidized Copper Grate Pane"
 }

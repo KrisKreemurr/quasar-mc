@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "exposed_copper_grate_pane",
+  "key": {
+    "#": "minecraft:exposed_copper_grate"
+  },
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "result": {
+    "count": 16,
+    "id": "quasarmc_unbound:exposed_copper_grate_pane"
+  }
+}
