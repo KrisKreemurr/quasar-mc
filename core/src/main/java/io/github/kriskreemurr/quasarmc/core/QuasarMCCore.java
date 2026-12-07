@@ -8,6 +8,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 
+import io.github.kriskreemurr.quasarmc.core.world.QuasarWorldBorder;
+
 /**
  * Quasar MC Core: shared code used by the other Quasar MC mods.
  * For now it only proves that it loads. Shared render/config helpers will live here.
@@ -18,6 +20,7 @@ public class QuasarMCCore {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public QuasarMCCore(IEventBus modEventBus, ModContainer modContainer) {
+        QuasarWorldBorder.register();
         LOGGER.info("Quasar MC Core loaded");
     }
 }
