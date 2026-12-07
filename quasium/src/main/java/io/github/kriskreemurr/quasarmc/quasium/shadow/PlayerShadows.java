@@ -99,10 +99,11 @@ public final class PlayerShadows {
     /** how dark a full shadow is (0 = none, 1 = black) */
     private static final float STRENGTH = 0.42f;
     /** moonlight shadows at full moon (scaled by the moon phase's brightness) */
-    private static final float MOON_STRENGTH = 0.35f; // nights are dark: the shadow only darkens what is already there
+    private static final float MOON_STRENGTH = 0.5f; // nights are dark: the shadow only darkens what is already there
     /** the light casting shadows this frame is the moon (F3) */
     private static volatile boolean lightIsMoon;
-    /** shadow colour: black at high sun, a little blue at golden hour and under the moon (shade is lit by the sky) */
+    /** how much of each colour channel survives in full shadow on top of the shadow's strength: 0 = plain darkening
+     *  (high sun); a little extra blue at golden hour and a hint under the moon (shade is lit by the sky) */
     private static float tintR, tintG, tintB;
 
     /** block shadows: the 1-bit block map around the camera */
@@ -263,11 +264,11 @@ public final class PlayerShadows {
         lightIsMoon = moon;
         if (strength < 0.01f) return 0;
         if (moon) {
-            tintR = 0.03f; tintG = 0.04f; tintB = 0.10f;
+            tintR = 0f; tintG = 0.02f; tintB = 0.06f;
             time = (time + 12000.0) % 24000.0; // the moon is where the sun is half a day later
         } else {
             float golden = 1f - smoothstep(0.08f, 0.35f, (float) sunElev);
-            tintR = 0.08f * golden; tintG = 0.11f * golden; tintB = 0.22f * golden;
+            tintR = 0f; tintG = 0.05f * golden; tintB = 0.2f * golden;
         }
         double angle = Math.floor(time / 24000.0 * Math.PI * 2.0 / step) * step;
         double sunX = Math.cos(angle), sunY = Math.sin(angle);
@@ -1002,9 +1003,12 @@ public final class PlayerShadows {
                         .build())
                 .withCull(false)
                 .withPolygonMode(PolygonMode.FILL)
-                // black at the shadow's strength over the picture = darken it
-                .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM,
-                        ColorTargetState.WRITE_ALL))
+                // multiply the picture by the shadow's colour: it can only darken (a tint shifts the hue of the shade,
+                // never brightens dark pixels the way blending a colour over them did); alpha left alone
+                .withColorTargetState(new ColorTargetState(Optional.of(new BlendFunction(
+                        com.mojang.renderpearl.api.pipeline.BlendFactor.DST_COLOR, com.mojang.renderpearl.api.pipeline.BlendFactor.ZERO,
+                        com.mojang.renderpearl.api.pipeline.BlendFactor.ZERO, com.mojang.renderpearl.api.pipeline.BlendFactor.ONE)),
+                        GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL))
                 .withVertexBinding(0, VertexFormat.builder(0).addAttribute("Position", GpuFormat.RGB32_FLOAT).build())
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .build();

@@ -30,7 +30,8 @@ layout(std140) uniform ShadowUniforms
     mat4 uTerrainViewProj2; // camera-relative world -> the next sun step's terrain map clip space
     mat4 uFarViewProj;      // camera-relative world -> far cascade clip space
     vec4 uFarParams;        // x = 1 / far map size, y = far map valid, z = normal offset (blocks), w = depth bias
-    vec4 uShadowTint;       // rgb = shadow colour (black at high sun, a little blue at golden hour / under the moon)
+    vec4 uShadowTint;       // rgb = share of each channel kept in full shadow (0 = plain darkening; a little blue kept at
+                            // golden hour / under the moon). The pass multiplies the picture by its output.
 };
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
@@ -222,7 +223,7 @@ void main()
             cov = coverage(raw, style == 2 ? 0 : 2, uParams.w);
         }
         if (cov <= 0.0) discard;
-        fragColor = vec4(uShadowTint.rgb, uParams.x * cov);
+        fragColor = vec4(1.0 - uParams.x * cov * (1.0 - uShadowTint.rgb), 1.0);
         return;
     }
 
@@ -314,5 +315,5 @@ void main()
     }
     if (cov > 0.0) cov *= skyShadowFactor(p + nrm * 0.5); // the open block in front of the face
     if (cov <= 0.0) discard;
-    fragColor = vec4(uShadowTint.rgb, uParams.x * cov);
+    fragColor = vec4(1.0 - uParams.x * cov * (1.0 - uShadowTint.rgb), 1.0);
 }
