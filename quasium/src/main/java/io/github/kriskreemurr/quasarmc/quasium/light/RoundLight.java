@@ -341,7 +341,7 @@ public final class RoundLight {
                                     continue;
                                 }
                                 // a colour set for this spot (fairy light bulbs, lamps) wins over the block's
-                                float[] spot = LightColorHooks.get(spotLevel, w.pos);
+                                float[] spot = LightColorHooks.get(spotLevel, w.pos, s.getBlock() == Blocks.LIGHT);
                                 w.addSeed((y * N + z) * N + x, Math.min(MAX, emission * 16),
                                         spot != null ? spot : LightColors.of(s.getBlock()));
                                 seedsBySource.computeIfAbsent(s.getBlock(), k -> new LongAdder()).increment();

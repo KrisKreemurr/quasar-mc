@@ -60,15 +60,31 @@ public final class LightColorHooks {
         else BY_DIMENSION.remove(dimension);
     }
 
-    /** The colour set for this spot (r, g, b with max = 1), or null. Any thread. */
-    static float[] get(Level level, BlockPos pos) {
+    private static volatile long lastLightMiss = Long.MIN_VALUE;
+
+    /**
+     * The colour set for this spot (r, g, b with max = 1), or null. Any thread. A spot set one block off still counts
+     * (the mod's idea of where its light is and the light block itself can differ by a block).
+     */
+    static float[] get(Level level, BlockPos pos, boolean lightBlock) {
         if (!any) return null;
         Level l = level != null ? level : Minecraft.getInstance().level;
         if (l == null) return null;
         Map<Long, float[]> map = BY_DIMENSION.get(l.dimension().toString());
-        float[] c = map == null ? null : map.get(pos.asLong());
+        if (map == null || map.isEmpty()) return null;
+        float[] c = map.get(pos.asLong());
+        if (c == null && lightBlock) {
+            int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+            for (int dy = -1; dy <= 1 && c == null; dy++)
+                for (int dz = -1; dz <= 1 && c == null; dz++)
+                    for (int dx = -1; dx <= 1 && c == null; dx++)
+                        c = map.get(BlockPos.asLong(x + dx, y + dy, z + dz));
+        }
         if (c != null) HITS.increment();
-        else MISSES.increment();
+        else {
+            MISSES.increment();
+            if (lightBlock) lastLightMiss = pos.asLong();
+        }
         return c;
     }
 
@@ -82,6 +98,24 @@ public final class LightColorHooks {
             if (map != null) spots = map.size();
             line = "Spot colours: " + spots + " spots here; last 2 s: " + SETS.sumThenReset() + " set, light builds "
                     + HITS.sumThenReset() + " used, " + MISSES.sumThenReset() + " missed";
+            long miss = lastLightMiss;
+            if (miss != Long.MIN_VALUE && map != null) {
+                // a light block that found no colour, and the nearest spot that has one
+                BlockPos m = BlockPos.of(miss);
+                long best = 0;
+                double bestD = Double.MAX_VALUE;
+                for (long k : map.keySet()) {
+                    double d = BlockPos.of(k).distSqr(m);
+                    if (d < bestD) {
+                        bestD = d;
+                        best = k;
+                    }
+                }
+                BlockPos b = BlockPos.of(best);
+                line += "; light block " + m.getX() + " " + m.getY() + " " + m.getZ() + " uncoloured"
+                        + (bestD < Double.MAX_VALUE ? ", nearest spot " + b.getX() + " " + b.getY() + " " + b.getZ() : "");
+                lastLightMiss = Long.MIN_VALUE;
+            }
             statTime = now;
         }
         return line;
