@@ -8,6 +8,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -19,15 +20,23 @@ import net.minecraft.world.item.enchantment.Enchantments;
  * (vanilla's cap); each icon covers 2 points like armor does. Enchanted shields only go on
  * icons that have armor, so the row never claims armor you don't have.
  *
- * Sprites are 11x11 (normal shields have a 1 px clear border, protect shields fill it),
- * drawn 1 px up-left of vanilla's 9x9 icon position.
+ * Quarter steps: each icon is 2 armor points, so a quarter is half a point. The armor amount comes from
+ * the real (decimal) armor attribute, not vanilla's rounded-down number, so fractional armor shows.
+ * Protection overlays go on top in the same quarter steps, never past the armor under them.
+ *
+ * Sprites are drawn 11x11 (double-resolution art, 22x22; normal shields have a clear border,
+ * protect shields fill it), 1 px up-left of vanilla's 9x9 icon position.
  */
 public final class QuasarArmorRow {
     private static Identifier sprite(String n) {
         return Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/armor/" + n);
     }
-    private static final Identifier FULL = sprite("armor_full"), HALF = sprite("armor_half"), EMPTY = sprite("armor_empty");
-    private static final Identifier PROT_FULL = sprite("protect_full"), PROT_HALF = sprite("protect_half");
+    /** Indexed by quarters filled: 0 = empty ... 4 = full. */
+    private static final Identifier[] ARMOR_Q = { sprite("armor_empty"), sprite("armor_quarter"), sprite("armor_half"),
+            sprite("armor_3quarters"), sprite("armor_full") };
+    /** Protection overlays by quarters (index 0 unused); a full one replaces the armor shield. */
+    private static final Identifier[] PROT_Q = { null, sprite("protect_quarter"), sprite("protect_half"),
+            sprite("protect_3quarters"), sprite("protect_full") };
     private static final EquipmentSlot[] ARMOR = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
 
     /** Extra lift for the armor row above the hearts (user tuned). */
@@ -45,23 +54,21 @@ public final class QuasarArmorRow {
         int x = QuasarHotbar.respaceLeft(vanillaX) - 1;
         int iy = y - 1 - RAISE;
         int index = QuasarHotbar.leftIconIndex(vanillaX);
-        int prot = protectionPoints();
-        boolean protFull = prot >= index * 2 + 2;
-        boolean protHalf = !protFull && prot == index * 2 + 1;
-
-        if (path.endsWith("armor_full")) {
-            if (protFull) {
-                g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_FULL, x, iy, 11, 11);
-            } else {
-                g.blitSprite(RenderPipelines.GUI_TEXTURED, FULL, x, iy, 11, 11);
-                if (protHalf) g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_HALF, x, iy, 11, 11);
-            }
-        } else if (path.endsWith("armor_half")) {
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, HALF, x, iy, 11, 11);
-            if (protFull || protHalf) g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_HALF, x, iy, 11, 11);
+        Player player = Minecraft.getInstance().player;
+        int armorQ = quarters(player != null ? player.getAttributeValue(Attributes.ARMOR) : 0, index);
+        int protQ = Math.min(armorQ, quarters(protectionPoints(), index));
+        if (protQ == 4) {
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_Q[4], x, iy, 11, 11);
         } else {
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, EMPTY, x, iy, 11, 11);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, ARMOR_Q[armorQ], x, iy, 11, 11);
+            if (protQ > 0) g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_Q[protQ], x, iy, 11, 11);
         }
+    }
+
+    /** How many quarters (0-4) of icon {@code index} an amount of points fills (2 points per icon). */
+    static int quarters(double points, int index) {
+        double left = points - index * 2.0;
+        return (int) Math.max(0, Math.min(4, Math.floor(left * 2.0 + 1e-6)));
     }
 
     /** Sum of Protection levels on worn armor, capped at 20. */
