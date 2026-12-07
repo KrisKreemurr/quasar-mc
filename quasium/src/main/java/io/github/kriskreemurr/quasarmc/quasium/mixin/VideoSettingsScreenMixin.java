@@ -39,9 +39,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(VideoSettingsScreen.class)
 public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     @Unique private static final int PAGE_GENERAL = 0, PAGE_QUALITY = 1, PAGE_QUASIUM = 2,
-            PAGE_MESHELIUM = 3, PAGE_PORTALS = 4;
+            PAGE_MESHELIUM = 3, PAGE_PORTALS = 4, PAGE_HORIZONS = 5;
     @Unique private static final String MESHELIUM_SCREEN = "com.deds.meshelium.gui.MesheliumOptionsScreen";
     @Unique private static final String PORTALS_SCREEN = "qouteall.imm_ptl.core.render.quasar.PortalSettingsScreen";
+    @Unique private static final String HORIZONS_PAGE = "com.seibel.distanthorizons.common.wrappers.gui.QuasarVideoPage";
     /** Per-tick hook of the embedded page shown (Meshelium's live status line), or null. */
     @Unique private Runnable quasium$ticker;
     @Unique private static final String[] PAGE_KEYS = {
@@ -95,7 +96,8 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     protected void init() {
         // A mod page left open last time whose mod is gone (or too old to embed): start on General.
         if ((quasium$page == PAGE_MESHELIUM && quasium$embedder(quasium$mesheliumScreen()) == null)
-                || (quasium$page == PAGE_PORTALS && quasium$embedder(quasium$portalsScreen()) == null)) {
+                || (quasium$page == PAGE_PORTALS && quasium$embedder(quasium$portalsScreen()) == null)
+                || (quasium$page == PAGE_HORIZONS && quasium$embedder(quasium$horizonsPage()) == null)) {
             quasium$page = PAGE_GENERAL;
         }
         super.init();
@@ -104,6 +106,7 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
             quasium$addTab(i, Component.translatable(PAGE_KEYS[i]));
         }
         quasium$addModTab(PAGE_MESHELIUM, quasium$mesheliumScreen(), "quasarmc_quasium.options.page.meshelium");
+        quasium$addModTab(PAGE_HORIZONS, quasium$horizonsPage(), "quasarmc_quasium.options.page.horizons");
         quasium$addModTab(PAGE_PORTALS, quasium$portalsScreen(), "quasarmc_quasium.options.page.portals");
         quasium$layoutSidebar();
     }
@@ -169,6 +172,23 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
             }
         }
         return quasium$portalsClass;
+    }
+
+    @Unique private static Class<?> quasium$horizonsClass;
+    @Unique private static boolean quasium$horizonsLooked;
+
+    /** Quasar Horizons' page builder (it has no settings screen of its own to fall back to). */
+    @Unique
+    private static Class<?> quasium$horizonsPage() {
+        if (!quasium$horizonsLooked) {
+            quasium$horizonsLooked = true;
+            try {
+                quasium$horizonsClass = Class.forName(HORIZONS_PAGE, false, VideoSettingsScreenMixin.class.getClassLoader());
+            } catch (Throwable t) {
+                quasium$horizonsClass = null;
+            }
+        }
+        return quasium$horizonsClass;
     }
 
     @Unique private static Class<?> quasium$mesheliumClass;
@@ -274,6 +294,10 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         }
         if (quasium$page == PAGE_PORTALS) {
             quasium$addModPage(quasium$portalsScreen());
+            return;
+        }
+        if (quasium$page == PAGE_HORIZONS) {
+            quasium$addModPage(quasium$horizonsPage());
             return;
         }
         if (quasium$page != PAGE_QUASIUM) return;
