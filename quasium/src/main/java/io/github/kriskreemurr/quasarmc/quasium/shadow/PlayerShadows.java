@@ -98,6 +98,12 @@ public final class PlayerShadows {
     private static final float SOFT_RADIUS = 0.12f;
     /** how dark a full shadow is (0 = none, 1 = black) */
     private static final float STRENGTH = 0.42f;
+    /** moonlight shadows at full moon (scaled by the moon phase's brightness) */
+    private static final float MOON_STRENGTH = 0.2f;
+    /** the light casting shadows this frame is the moon (F3) */
+    private static volatile boolean lightIsMoon;
+    /** shadow colour: black at high sun, a little blue at golden hour and under the moon (shade is lit by the sky) */
+    private static float tintR, tintG, tintB;
 
     /** block shadows: the 1-bit block map around the camera */
     private static final BlockShadowMap blocks = new BlockShadowMap();
@@ -239,10 +245,32 @@ public final class PlayerShadows {
         // the sun's angle moves in 0.1-degree steps (~3 a second): a sun that turns a little every frame re-rasterizes
         // the casters slightly differently each frame, and their edge pixels flicker
         double step = Math.toRadians(0.1);
+        // Daylight: full-strength shadows until the sun is ~4.5 degrees up, gone at the horizon (long sunset shadows).
+        // Night: the moon (opposite the sun) casts faint blue-ish shadows, scaled by its phase (full 1 ... new 0).
+        // In between (twilight) nothing. The moon reuses the sun's maps: only the light direction changes.
+        double sunElev = Math.sin(time / 24000.0 * Math.PI * 2.0);
+        float weather = 1f - 0.8f * level.getRainLevel(partialTick);
+        float strength = STRENGTH * smoothstep(0.01f, 0.08f, (float) sunElev);
+        boolean moon = false;
+        if (strength < 0.01f) {
+            net.minecraft.world.level.MoonPhase phase = level.environmentAttributes().getValue(
+                    net.minecraft.world.attribute.EnvironmentAttributes.MOON_PHASE, BlockPos.containing(main.pos));
+            float bright = net.minecraft.world.level.dimension.DimensionType.MOON_BRIGHTNESS_PER_PHASE[phase.index()];
+            strength = MOON_STRENGTH * bright * smoothstep(0.02f, 0.12f, (float) -sunElev);
+            moon = true;
+        }
+        strength *= weather;
+        lightIsMoon = moon;
+        if (strength < 0.01f) return 0;
+        if (moon) {
+            tintR = 0.03f; tintG = 0.04f; tintB = 0.10f;
+            time = (time + 12000.0) % 24000.0; // the moon is where the sun is half a day later
+        } else {
+            float golden = 1f - smoothstep(0.08f, 0.35f, (float) sunElev);
+            tintR = 0.08f * golden; tintG = 0.11f * golden; tintB = 0.22f * golden;
+        }
         double angle = Math.floor(time / 24000.0 * Math.PI * 2.0 / step) * step;
         double sunX = Math.cos(angle), sunY = Math.sin(angle);
-        float strength = STRENGTH * smoothstep(0.05f, 0.25f, (float) sunY) * (1f - 0.8f * level.getRainLevel(partialTick));
-        if (strength < 0.01f) return 0;
 
         RenderTarget mainTarget = mc.gameRenderer.mainRenderTarget();
         GpuTextureView mainColor = mainTarget.getColorTextureView(), mainDepth = mainTarget.getDepthTextureView();
@@ -450,6 +478,7 @@ public final class PlayerShadows {
             ub.putFloat(432, 1f / FAR_SIZE).putFloat(436, farUse ? 1f : 0f)
                     .putFloat(440, farUse ? 1.5f * far.coverage / FAR_SIZE : 0f)
                     .putFloat(444, farUse ? 0.15f / (2f * far.depthRange) : 0f);
+            ub.putFloat(448, tintR).putFloat(452, tintG).putFloat(456, tintB).putFloat(460, 0f);
             // cached terrain map: camera-relative world -> its clip space; x = 1 / size, y = valid
             boolean terrainOn = blockOn && terrainValid;
             float blend = terrainOn ? terrainBlend : 0f;
@@ -999,7 +1028,7 @@ public final class PlayerShadows {
             terrainRedraws = 0;
             int reuses = mapReuses;
             mapReuses = 0;
-            line = String.format("Shadows: on, terrain map %.1f redraws/s, %.1f casters, player map reused %d%%, CPU %.3f ms",
+            line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain map %.1f redraws/s, %.1f casters, player map reused %d%%, CPU %.3f ms",
                     redraws / secs, sumCasters / (double) frames, frames > 0 ? Math.round(100.0 * reuses / frames) : 0,
                     sumNs / 1e6 / frames);
         }
