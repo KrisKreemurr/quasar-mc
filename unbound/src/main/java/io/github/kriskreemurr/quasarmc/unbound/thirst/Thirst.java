@@ -78,6 +78,7 @@ public final class Thirst {
             () -> AttachmentType.builder(() -> 0f).serialize(Codec.FLOAT.fieldOf("value")).build());
 
     private static final Map<ServerPlayer, Integer> SENT = new WeakHashMap<>();
+    private static final Map<ServerPlayer, Boolean> SENT_HALF = new WeakHashMap<>();
     private static final Map<ServerPlayer, Long> LAST_SIP = new WeakHashMap<>();
     private static final Map<ServerPlayer, Integer> DRY_TICKS = new WeakHashMap<>();
 
@@ -87,7 +88,7 @@ public final class Thirst {
         ATTACHMENTS.register(modBus);
         modBus.addListener(RegisterPayloadHandlersEvent.class, e -> e.registrar("1")
                 .playToClient(ThirstSyncPayload.TYPE, ThirstSyncPayload.STREAM_CODEC,
-                        (payload, ctx) -> ThirstClientState.value = payload.value())
+                        (payload, ctx) -> { ThirstClientState.value = payload.value(); ThirstClientState.half = payload.half(); })
                 .playToServer(ThirstSipPayload.TYPE, ThirstSipPayload.STREAM_CODEC,
                         (payload, ctx) -> sip((ServerPlayer) ctx.player())));
         NeoForge.EVENT_BUS.addListener(PlayerTickEvent.Post.class, e -> {
@@ -146,7 +147,7 @@ public final class Thirst {
             p.setData(DRAIN, drain);
         }
         Integer last = SENT.get(p);
-        if (last == null || last != get(p) || p.tickCount % 100 == 0) send(p);
+        if (last == null || last != get(p) || !Boolean.valueOf(half(p)).equals(SENT_HALF.get(p)) || p.tickCount % 100 == 0) send(p);
     }
 
     /** How much faster than normal thirst drains right now (1 = standing still in a normal place). */
@@ -206,8 +207,15 @@ public final class Thirst {
 
     private static void send(ServerPlayer p) {
         int v = get(p);
+        boolean half = half(p);
         SENT.put(p, v);
-        PacketDistributor.sendToPlayer(p, new ThirstSyncPayload(v));
+        SENT_HALF.put(p, half);
+        PacketDistributor.sendToPlayer(p, new ThirstSyncPayload(v, half));
+    }
+
+    /** The point being drained right now is at least half gone (only matters above 0). */
+    private static boolean half(ServerPlayer p) {
+        return get(p) > 0 && drains(p) && p.getData(DRAIN) >= 0.5f;
     }
 
     private static void registerCommands(RegisterCommandsEvent event) {

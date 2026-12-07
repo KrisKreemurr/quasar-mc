@@ -33,6 +33,8 @@ public final class QuasarThirstRow {
     private static final Identifier BLINKING = sprite("thirst_blinking");
     private static final Identifier FULL = sprite("thirst_full");
     private static final Identifier HALF = sprite("thirst_half");
+    /** Fill by quarters of a drop (index 0 unused). A drop is 2 points, so a quarter is half a point. */
+    private static final Identifier[] FILL = { null, sprite("thirst_quarter"), HALF, sprite("thirst_3quarters"), FULL };
 
     /** Jiggle at this many points or fewer (3 droplets). */
     static final int LOW = 6;
@@ -71,12 +73,13 @@ public final class QuasarThirstRow {
         int y = g.guiHeight() - hud.rightHeight;
         RANDOM.setSeed(tick * 312871L);
         boolean jiggle = v <= LOW && tick % (v * 3 + 1) == 0;
+        int halfPoints = v * 2 - (ThirstClientState.half && v > 0 ? 1 : 0);
         for (int i = 0; i < 10; i++) {
             int x = right - 9 - i * QuasarHotbar.ICON_PITCH;
             int yo = jiggle ? y + RANDOM.nextInt(3) - 1 : y;
             g.blitSprite(RenderPipelines.GUI_TEXTURED, blink ? BLINKING : EMPTY, x, yo, 9, 9);
-            if (i * 2 + 1 < v) g.blitSprite(RenderPipelines.GUI_TEXTURED, FULL, x, yo, 9, 9);
-            else if (i * 2 + 1 == v) g.blitSprite(RenderPipelines.GUI_TEXTURED, HALF, x, yo, 9, 9);
+            int q = Math.max(0, Math.min(4, halfPoints - i * 4));
+            if (q > 0) g.blitSprite(RenderPipelines.GUI_TEXTURED, FILL[q], x, yo, 9, 9);
         }
         hud.rightHeight += 10;
     }

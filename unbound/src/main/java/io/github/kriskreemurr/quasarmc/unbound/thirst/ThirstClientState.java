@@ -6,6 +6,8 @@ package io.github.kriskreemurr.quasarmc.unbound.thirst;
  */
 public final class ThirstClientState {
     public static volatile int value = Thirst.MAX;
+    /** The current point is at least half drained: the HUD shows a quarter drop less. */
+    public static volatile boolean half = false;
 
     private ThirstClientState() {}
 }
