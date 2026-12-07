@@ -31,6 +31,18 @@ public class OffGridCarpetStepMixin {
         return carpet != null ? carpet : state;
     }
 
+    /**
+     * Standing on something taller than a carpet (a bed), the "block under your feet" vanilla uses for step sounds,
+     * fall damage and bouncing is the empty cell the bed sits in. Hand it the piece instead: footsteps play, beds halve
+     * fall damage and bounce you like a vanilla bed. (Carpets are unchanged: that cell is the ground below them.)
+     */
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(method = "move", at = @At("STORE"), ordinal = 0)
+    private BlockState quasarmc$pieceUnderFeet(BlockState effectState) {
+        if (!effectState.isAir()) return effectState;
+        BlockState piece = OffGrid.carpetUnder((Entity) (Object) this);
+        return piece != null ? piece : effectState;
+    }
+
     @Inject(method = "walkingStepSound", at = @At("HEAD"), cancellable = true)
     private void quasarmc$carpetStep(BlockPos onPos, BlockState onState, CallbackInfo ci) {
         Entity self = (Entity) (Object) this;
