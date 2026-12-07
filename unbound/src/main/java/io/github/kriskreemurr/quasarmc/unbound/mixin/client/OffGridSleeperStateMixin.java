@@ -1,5 +1,6 @@
 package io.github.kriskreemurr.quasarmc.unbound.mixin.client;
 
+import io.github.kriskreemurr.quasarmc.unbound.client.OffGridSleeperState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;

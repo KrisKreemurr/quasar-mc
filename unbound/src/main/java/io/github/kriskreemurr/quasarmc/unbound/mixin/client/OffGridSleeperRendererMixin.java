@@ -1,5 +1,6 @@
 package io.github.kriskreemurr.quasarmc.unbound.mixin.client;
 
+import io.github.kriskreemurr.quasarmc.unbound.client.OffGridSleeperState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGrid;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridBeds;

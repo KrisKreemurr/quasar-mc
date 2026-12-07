@@ -1,4 +1,4 @@
-package io.github.kriskreemurr.quasarmc.unbound.mixin.client;
+package io.github.kriskreemurr.quasarmc.unbound.client;
 
 /** Extra render-state for someone asleep in an off-grid bed (added to LivingEntityRenderState). */
 public interface OffGridSleeperState {
