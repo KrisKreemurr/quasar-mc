@@ -1,0 +1,26 @@
+name: Probe
+on: [push]
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/probe/sound'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '25', distribution: 'temurin' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew :quasium:compileJava -q || true
+      - name: Dump
+        run: |
+          MC=$(find quasium/build ~/.gradle -name 'minecraft-patched-*.jar' 2>/dev/null | head -1)
+          echo "MC=$MC"
+          NF=$(find ~/.gradle -name 'neoforge-26.3*-universal.jar' -o -name 'neoforge-26.3*.jar' 2>/dev/null | grep -v sources | head -3)
+          echo "NF=$NF"
+          LW=$(find ~/.gradle -name 'lwjgl-openal-*.jar' | grep -v natives | head -1)
+          echo "LW=$LW"
+          unzip -l "$MC" | grep -i -E 'sounds/|audio/|Jukebox|MusicManager|SoundOptions' | awk '{print $4}' | grep -v '\$' | head -80
+          for c in net.minecraft.client.sounds.SoundEngine net.minecraft.client.sounds.ChannelAccess 'net.minecraft.client.sounds.ChannelAccess$ChannelHandle' com.mojang.blaze3d.audio.Channel com.mojang.blaze3d.audio.Library net.minecraft.client.sounds.MusicManager net.minecraft.client.gui.screens.options.SoundOptionsScreen net.minecraft.sounds.SoundSource net.minecraft.client.resources.sounds.SimpleSoundInstance; do echo "=== $c"; javap -p -cp "$MC" "$c" 2>&1 | head -120; done
+          for n in $NF; do unzip -l "$n" | grep -i 'event/sound\|SelectMusic' | awk '{print $4}'; done
+          for c in net.neoforged.neoforge.client.event.sound.PlaySoundSourceEvent net.neoforged.neoforge.client.event.sound.PlayStreamingSourceEvent net.neoforged.neoforge.client.event.sound.SoundSourceEvent net.neoforged.neoforge.client.event.sound.PlaySoundEvent net.neoforged.neoforge.client.event.SelectMusicEvent; do echo "=== $c"; for n in $NF; do javap -p -cp "$n:$MC" "$c" 2>/dev/null && break; done; done
+          echo "=== EXTEfx"; javap -cp "$LW" org.lwjgl.openal.EXTEfx | grep -E 'alGenFilters|alFilteri|alFilterf|AL_FILTER_|AL_LOWPASS|AL_BANDPASS|AL_DIRECT_FILTER|alDeleteFilters' | head -30
+          echo "=== jukebox users"; for cl in $(unzip -l "$MC" | awk '{print $4}' | grep '\.class$' | grep -E 'LevelEventHandler|LevelRenderer|ClientLevel|JukeboxSong'); do c=${cl%.class}; c=${c//\//.}; javap -p -cp "$MC" "$c" 2>/dev/null | grep -i -E 'jukebox|playingJukebox|class ' ; done
