@@ -602,6 +602,7 @@ public final class PlayerShadows {
     private static long terrainVersion = -1, terrainTime;
     private static ClientLevel terrainLevel;
     private static int terrainRedraws;
+    private static long lastTerrainDrawNs;
 
     private static TerrainMap tLoMap() { return tMaps[tLo]; }
     private static TerrainMap tHiMap() { return tMaps[1 - tLo]; }
@@ -637,8 +638,12 @@ public final class PlayerShadows {
             tHiMap().dirty = true;
         }
         TerrainMap lo = tLoMap(), hi = tHiMap();
-        if (lo.dirty) drawTerrainMap(lo, main, cam, device, encoder);
-        else if (hi.dirty) drawTerrainMap(hi, main, cam, device, encoder);
+        // redraws that only refresh the world (block edits, moving, age) are capped at ~10/s, so busy places (Create
+        // machines, farms, explosions) can't redraw every frame; a map showing the wrong sun step always redraws
+        boolean worldCapped = now - lastTerrainDrawNs < 100_000_000L;
+        boolean loWrongStep = lo.drawnAngle != lo.angle, hiWrongStep = hi.drawnAngle != hi.angle;
+        if (lo.dirty && (loWrongStep || !worldCapped)) drawTerrainMap(lo, main, cam, device, encoder);
+        else if (hi.dirty && (hiWrongStep || !worldCapped)) drawTerrainMap(hi, main, cam, device, encoder);
         // a map waiting for a world redraw is still fine for a frame; one showing the wrong sun step is not
         terrainValid = lo.valid && lo.drawnAngle == lo.angle;
         float t = (float) ((exact - a0) / TERRAIN_STEP);
@@ -712,6 +717,7 @@ public final class PlayerShadows {
         m.valid = drawTerrainMethod != null;
         m.drawnAngle = angle;
         m.dirty = false;
+        lastTerrainDrawNs = System.nanoTime();
         terrainRedraws++;
     }
 
