@@ -43,7 +43,7 @@ jobs:
           mkdir -p out/nf && cd out/nf && unzip -oq "$S" 'net/neoforged/neoforge/event/EventHooks.java' 'net/neoforged/neoforge/event/entity/player/*Sleep*' 'net/neoforged/neoforge/event/level/Sleep*' 'net/neoforged/neoforge/event/entity/player/PlayerWakeUpEvent.java' 'net/neoforged/neoforge/event/level/*Clock*' 'net/neoforged/neoforge/event/tick/*' || true
       - name: Commit results
         run: |
-                    echo "::warning::jars: $(cat out/alljars.txt 2>/dev/null | sed 's|.*/||' | tr '\n' ' ' | head -c 3000)"
+          echo "::warning::jars: $(cat out/alljars.txt 2>/dev/null | sed 's|.*/||' | tr '\n' ' ' | head -c 3000)"
           echo "::warning::files: $(find out -type f | wc -l) $(du -sh out | cut -f1)"
           git config user.name probe-bot && git config user.email probe@users.noreply.github.com
           git add -A -f out 2>&1 | tail -3 || true
