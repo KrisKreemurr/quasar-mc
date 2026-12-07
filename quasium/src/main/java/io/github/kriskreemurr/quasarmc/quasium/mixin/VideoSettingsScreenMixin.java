@@ -253,7 +253,11 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     @Unique
     private void quasium$requestRebuild() {
         this.minecraft.schedule(() -> {
-            if (this.minecraft.gui.screen() == (Object) this) quasium$rebuildPage();
+            if (this.minecraft.gui.screen() != (Object) this) return;
+            // keep the scroll position: expanding a section near the bottom must not jump to the top
+            double scroll = this.list != null ? this.list.scrollAmount() : 0;
+            quasium$rebuildPage();
+            if (this.list != null) this.list.setScrollAmount(scroll);
         });
     }
 
