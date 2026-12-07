@@ -1,7 +1,0 @@
-{
-  "parent": "minecraft:block/template_bars_cap",
-  "textures": {
-    "bars": "quasarmc_unbound:block/iron_grate",
-    "edge": "quasarmc_unbound:block/iron_grate"
-  }
-}

@@ -1,7 +1,7 @@
 {
-  "parent": "minecraft:block/template_bars_post",
+  "parent": "minecraft:block/template_glass_pane_post",
   "textures": {
-    "bars": "quasarmc_unbound:block/iron_grate",
+    "pane": "quasarmc_unbound:block/iron_grate",
     "edge": "quasarmc_unbound:block/iron_grate"
   }
 }

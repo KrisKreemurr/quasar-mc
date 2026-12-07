@@ -1,7 +1,7 @@
 {
-  "parent": "minecraft:block/template_bars_side",
+  "parent": "minecraft:block/template_glass_pane_side",
   "textures": {
-    "bars": "minecraft:block/copper_grate",
+    "pane": "minecraft:block/copper_grate",
     "edge": "minecraft:block/copper_grate"
   }
 }
