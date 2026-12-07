@@ -294,10 +294,18 @@ void main()
         float nearW = uTerrainParams.y > 0.5 ? 1.0 - smoothstep(nearEnd - 8.0, nearEnd, dist) : 0.0;
         float tc = 0.0;
         if (nearW > 0.0) tc += nearW * terrainCoverage(p + nrm * uTerrainParams.z);
-        if (nearW < 1.0 && uFarParams.y > 0.5) {
-            float farW = (1.0 - nearW) * (1.0 - smoothstep(uMap2.z - 16.0, uMap2.z, dist));
-            if (farW > 0.0) tc += farW * terrainMapCoverage(FarDepth, uFarViewProj, p + nrm * uFarParams.z,
+        float farFade = uFarParams.y > 0.5 ? 1.0 - smoothstep(uMap2.z - 16.0, uMap2.z, dist) : 0.0;
+        if (nearW < 1.0 && farFade > 0.0) {
+            tc += (1.0 - nearW) * farFade * terrainMapCoverage(FarDepth, uFarViewProj, p + nrm * uFarParams.z,
                     uFarParams.x, uFarParams.w);
+        }
+        // big casters outside the near map (a mountain or ravine wall further than ~64 blocks, or too far towards the
+        // sun) still shade the near area: use the far map there too, but only for casters at least ~24 blocks nearer
+        // the sun than the surface, so small nearby things keep their sharp near-map shadows
+        if (nearW > 0.0 && farFade > 0.0) {
+            float distant = terrainMapCoverage(FarDepth, uFarViewProj, p + nrm * uFarParams.z, uFarParams.x,
+                    uFarParams.w * 160.0);
+            tc = max(tc, distant * farFade);
         }
         cov = max(cov, tc);
     }
