@@ -3,14 +3,82 @@ name: Build
 on: [push, pull_request]
 
 jobs:
+  # Quasium's frame generation: NVIDIA Streamline's signed DLLs plus our small C front
+  # (quasium/native/quasar_sl.cpp), built on Windows and packed into the Quasium jar by the
+  # build job. If this job fails, the mods still build, just without frame generation.
+  natives:
+    runs-on: windows-latest
+    continue-on-error: true
+    env:
+      SL_VER: 2.14.16
+      SL_SHA256: 32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache NVIDIA Streamline SDK
+        id: slcache
+        uses: actions/cache@v4
+        with:
+          path: sl-sdk
+          key: streamline-sdk-${{ env.SL_VER }}
+
+      - name: Fetch NVIDIA Streamline SDK
+        if: steps.slcache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          curl -fsSL -o streamline.zip "https://github.com/NVIDIA-RTX/Streamline/releases/download/v$SL_VER/streamline-sdk-v$SL_VER.zip"
+          echo "$SL_SHA256  streamline.zip" | sha256sum -c -
+          7z x -osl-sdk streamline.zip > /dev/null
+          rm streamline.zip
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build quasar_sl.dll
+        shell: cmd
+        run: |
+          mkdir out
+          cl /nologo /O2 /EHsc /std:c++17 /MT /LD /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I sl-sdk\include quasium\native\quasar_sl.cpp /Fo:out\ /Fe:out\quasar_sl.dll /link user32.lib
+
+      - name: Collect DLLs
+        shell: bash
+        run: |
+          mkdir -p natives
+          cp out/quasar_sl.dll natives/
+          SRC=$(dirname "$(find sl-sdk -iname 'sl.interposer.dll' | grep -iv -E 'debug|develop' | head -1)")
+          echo "Streamline DLLs from $SRC"
+          for f in sl.interposer.dll sl.common.dll sl.pcl.dll sl.reflex.dll sl.dlss_g.dll nvngx_dlssg.dll; do
+            cp "$SRC/$f" natives/ && echo "  $f"
+          done
+          cp sl-sdk/license.txt natives/STREAMLINE-LICENSE.txt 2>/dev/null || true
+          ls -la natives
+
+      - name: Upload natives
+        uses: actions/upload-artifact@v4
+        with:
+          name: quasium-natives
+          path: natives/
+
   build:
     runs-on: ubuntu-latest
+    needs: natives
+    if: always()
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Frame generation DLLs into Quasium
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: quasium-natives
+          path: quasium/src/main/resources/natives/windows-x64
 
       - name: Setup JDK 25
         uses: actions/setup-java@v4

@@ -38,3 +38,6 @@ run/
 **/src/generated/**/.cache/
 repo/
 !**/src/**/repo/
+
+### Quasium: frame generation DLLs (CI puts them here) ###
+quasium/src/main/resources/natives/
