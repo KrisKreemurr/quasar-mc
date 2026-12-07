@@ -12,15 +12,19 @@ jobs:
       - uses: actions/setup-java@v4
         with: { java-version: '25', distribution: 'temurin' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew && ./gradlew :unbound:compileJava
+      - run: chmod +x gradlew && ./gradlew :unbound:createMinecraftArtifacts :unbound:compileJava
       - name: Extract sources
         run: |
           set -x
-          find . ~/.gradle -name '*sources*.jar' 2>/dev/null | grep -i -e neoforge -e minecraft | tee jars.txt
+          find . ~/.gradle -name '*.jar' 2>/dev/null | grep -i -e neoforge -e minecraft -e moddev | grep -v -e '/wrapper/' | tee alljars.txt
+          grep -i -e sources alljars.txt | tee jars.txt
+          for j in $(grep -v sources alljars.txt | grep -i -e merged -e client-extra -e 'neoforge-26.3.0.115.jar' -e 'minecraft'); do unzip -l "$j" 2>/dev/null | grep -i -e 'data/minecraft/world_clock' -e 'data/minecraft/timeline' -e 'clock' | head -50 | sed "s|^|$j: |"; done > clockres.txt || true
+          for j in $(grep -v sources alljars.txt); do unzip -oq "$j" 'data/minecraft/world_clock/*' 'data/minecraft/timeline/*' -d res-all 2>/dev/null || true; done
+          mkdir -p out; cp -r res-all out/ 2>/dev/null || true; cp clockres.txt alljars.txt out/
           mkdir -p src-all out
           for j in $(cat jars.txt); do unzip -oq "$j" -d src-all || true; done
           cd src-all
-          find . -iname '*clock*' > ../out/clock-files.txt
+          find . -iname '*clock*' -o -ipath '*/clock/*' > ../out/clock-files.txt
           find . -iname '*sleep*' > ../out/sleep-files.txt
           find . -iname '*TickRate*' -o -iname 'TimeCommand.java' -o -iname 'GameRules.java' -o -iname 'SleepStatus.java' | tee -a ../out/other-files.txt
           for f in $(cat ../out/clock-files.txt ../out/sleep-files.txt ../out/other-files.txt) \
@@ -28,7 +32,8 @@ jobs:
                    ./net/minecraft/server/level/ServerPlayer.java ./net/minecraft/world/entity/player/Player.java \
                    ./net/minecraft/world/level/block/BedBlock.java ./net/minecraft/world/food/FoodData.java \
                    ./net/minecraft/world/entity/LivingEntity.java ./net/minecraft/world/level/storage/ServerLevelData.java \
-                   ./net/minecraft/server/MinecraftServer.java ./net/minecraft/world/entity/monster/Phantom.java; do
+                   ./net/minecraft/server/MinecraftServer.java ./net/minecraft/world/entity/monster/Phantom.java \
+                   $(find ./net/minecraft/world/clock ./net/minecraft/world/timeline ./net/minecraft/world/attribute -name '*.java' 2>/dev/null); do
             if [ -f "$f" ]; then mkdir -p "../out/$(dirname $f)"; cp "$f" "../out/$f"; fi
           done
           grep -rln -i 'sleep' ./net/neoforged/neoforge/event > ../out/neoforge-sleep-events.txt || true
@@ -37,4 +42,4 @@ jobs:
       - name: Commit results
         run: |
           git config user.name probe-bot && git config user.email probe@users.noreply.github.com
-          git add -f out jars.txt && git commit -m "probe output" && git push
+          rm -rf out/net/neoforged; git add -f out && git rm -q --cached -r out/net/neoforged 2>/dev/null; git add -f out && git commit -m "probe output" && git push

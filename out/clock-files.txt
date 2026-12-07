@@ -1,2 +1,0 @@
-./net/neoforged/neoforge/common/util/ClockAdjustment.java
-./data/minecraft/recipe/clock.json
