@@ -11,6 +11,10 @@ public class QuasiumClient {
         io.github.kriskreemurr.quasarmc.quasium.client.F3Snapshot.register(modEventBus);
         // music only from jukeboxes, played through an old-speaker filter
         io.github.kriskreemurr.quasarmc.quasium.audio.JukeboxRadio.register();
+        // spot light colours (fairy lights) belong to the world being left
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) ->
+                        io.github.kriskreemurr.quasarmc.quasium.light.LightColorHooks.clearAll(null));
         // player shadows: the entity-pipeline variant that writes skin-pixel positions and normals
         modEventBus.addListener((net.neoforged.neoforge.client.pipeline.RegisterPipelineModifiersEvent e) ->
                 e.register(io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.DATA,

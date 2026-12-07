@@ -300,6 +300,7 @@ public final class RoundLight {
         w.seedCount = 0;
         w.flatLava = false;
         boolean netherLava = QuasiumConfig.roundLight && isNether(region);
+        Level spotLevel = regionLevel(region);
         // block info cache, shared by the seed scan (buried check) and the three channels: a new generation
         // invalidates every cell without clearing the arrays
         if (++w.gen == Integer.MAX_VALUE) {
@@ -339,7 +340,10 @@ public final class RoundLight {
                                     }
                                     continue;
                                 }
-                                w.addSeed((y * N + z) * N + x, Math.min(MAX, emission * 16), LightColors.of(s.getBlock()));
+                                // a colour set for this spot (fairy light bulbs, lamps) wins over the block's
+                                float[] spot = LightColorHooks.get(spotLevel, w.pos);
+                                w.addSeed((y * N + z) * N + x, Math.min(MAX, emission * 16),
+                                        spot != null ? spot : LightColors.of(s.getBlock()));
                                 seedsBySource.computeIfAbsent(s.getBlock(), k -> new LongAdder()).increment();
                                 any = true;
                             }
