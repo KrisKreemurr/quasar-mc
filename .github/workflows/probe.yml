@@ -41,5 +41,10 @@ jobs:
           grep -rn -i 'clock' ./net/minecraft --include=*.java | grep -v '^\./net/minecraft/client' | head -400 > ../out/clock-grep.txt || true
       - name: Commit results
         run: |
+          rm -rf out/net/neoforged
+          echo "::warning::jars: $(cat out/alljars.txt 2>/dev/null | sed 's|.*/||' | tr '\n' ' ' | head -c 3000)"
+          echo "::warning::files: $(find out -type f | wc -l) $(du -sh out | cut -f1)"
           git config user.name probe-bot && git config user.email probe@users.noreply.github.com
-          rm -rf out/net/neoforged; git add -f out && git rm -q --cached -r out/net/neoforged 2>/dev/null; git add -f out && git commit -m "probe output" && git push
+          git add -A -f out 2>&1 | tail -3 || true
+          git commit -qm "probe output" 2>&1 | tail -3 || echo "::warning::commit failed"
+          git push 2>&1 | tail -5 | while read l; do echo "::warning::push: $l"; done
