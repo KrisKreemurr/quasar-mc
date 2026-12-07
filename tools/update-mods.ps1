@@ -70,7 +70,12 @@ $sources = @(
     # Diorama fork (MIT): 3D minimap/world map, Quasar performance fixes (later: GPS gate)
     @{ Repo = "KrisKreemurr/quasar-diorama"; Branch = "quasar/26.3"; Artifact = "quasar-diorama-26.3";
        Take = @("QuasarDiorama-*.jar");
-       Remove = @("QuasarDiorama*.jar", "diorama-*.jar") }
+       Remove = @("QuasarDiorama*.jar", "diorama-*.jar") },
+    # Create fork (from Create: Adapted, MIT): 26.3 port, Vulkan-only (no Flywheel OpenGL backend).
+    # Replaces the CurseForge Create: Adapted jar. Still needs the official Create 6.0.10 jar in .minecraft\create_original.
+    @{ Repo = "KrisKreemurr/quasar-create"; Branch = "port-26.3"; Artifact = "quasar-create";
+       Take = @("create-26.3-*.jar");
+       Remove = @("create-adapted-*.jar", "create-26.*.jar") }
 )
 
 $temp = Join-Path $env:TEMP "quasar-mods-update"
