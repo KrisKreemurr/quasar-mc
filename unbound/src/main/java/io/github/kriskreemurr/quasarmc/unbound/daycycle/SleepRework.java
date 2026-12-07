@@ -25,13 +25,13 @@ import net.neoforged.neoforge.event.level.SleepFinishedTimeEvent;
  * Sleep rework (overworld only; Nether/End beds still explode):
  * <ul>
  * <li>Sleep at any time of day. The "monsters nearby" check still applies, day or night.</li>
- * <li>No instant skip: when enough players are asleep (vanilla's players_sleeping_percentage, default everyone)
- * the clock fast-forwards ({@link UnboundConfig#sleepSecondsPerHour} real seconds per in-game hour). If anyone
- * wakes, time goes back to normal for everyone.</li>
+ * <li>No instant skip: sleeping fast-forwards the clock. The speed-up scales with the share of overworld players
+ * asleep: {@link UnboundConfig#sleepFullSpeedPercent} (default 50%) or more gives full speed
+ * ({@link UnboundConfig#sleepSecondsPerHour} real seconds per in-game hour), fewer gives part of it.</li>
  * <li>Every in-game hour asleep costs {@link UnboundConfig#sleepHungerPerHour} hunger (taken from the food bar
  * directly, not saturation) and gives {@link UnboundConfig#sleepSanityPerHour} sanity: a full food bar buys 0 to 100.</li>
- * <li>You wake the moment hunger hits 0 (and can't lie down at 0). By default you also wake when the light changes:
- * sleeping at night ends at sunrise, sleeping by day ends at sunset.</li>
+ * <li>You wake the moment hunger hits 0 (and can't lie down at 0). Otherwise you sleep until you get up yourself
+ * (user, Voices of the Void style: waking up is a deliberate choice, so pay attention).</li>
  * </ul>
  * Beds still set your spawn and sleeping still resets the phantom timer (both vanilla). Vanilla's own
  * "everyone woke up at morning" step is switched off by {@code SleepStatusNoSkipMixin}.
@@ -42,8 +42,6 @@ public final class SleepRework {
 
     /** Hunger and sanity progress per sleeper, in fractions of a point. */
     private static final Map<ServerPlayer, float[]> PROGRESS = new WeakHashMap<>();
-    /** Whether each sleeper lay down by day (wakes at sunset) or by night (wakes at sunrise). */
-    private static final Map<ServerPlayer, Boolean> BEDTIME_DAY = new WeakHashMap<>();
 
     private SleepRework() {}
 
@@ -107,35 +105,36 @@ public final class SleepRework {
 
     /**
      * Once per server tick, from {@link DayCycle}: charges hunger and gives sanity for the clock ticks that just
-     * passed, wakes sleepers who are starving or whose sunrise/sunset came, and reports whether to fast-forward.
+     * passed, wakes starving sleepers, and returns how much fast-forward to apply (0 = none, 1 = full speed).
      */
-    static boolean tick(ServerLevel ow, long time, long delta) {
-        if (!UnboundConfig.sleepRework) return false;
+    static float tick(ServerLevel ow, long time, long delta) {
+        if (!UnboundConfig.sleepRework) return 0f;
         int active = 0, deep = 0;
         for (ServerPlayer p : ow.players()) {
             if (p.isSpectator()) continue;
             active++;
             if (!p.isSleeping()) {
                 PROGRESS.remove(p);
-                BEDTIME_DAY.remove(p);
-                continue;
-            }
-            Boolean bedtimeDay = BEDTIME_DAY.get(p);
-            if (bedtimeDay == null) {
-                BEDTIME_DAY.put(p, DayCycle.isDay(time));
-            } else if (UnboundConfig.wakeAtSunriseAndSunset && bedtimeDay != DayCycle.isDay(time)) {
-                p.stopSleepInBed(false, true);
-                p.sendOverlayMessage(Component.literal(bedtimeDay ? "The sun has set" : "Good morning"));
                 continue;
             }
             if (delta > 0 && sleepTick(p, delta)) continue; // woke up starving
             if (p.isSleepingLongEnough()) deep++;
         }
-        if (active == 0) return false;
-        int percent = ow.getGameRules().get(GameRules.PLAYERS_SLEEPING_PERCENTAGE);
-        if (percent > 100) return false;
-        int needed = Math.max(1, (int) Math.ceil(active * percent / 100.0));
-        return deep >= needed;
+        if (active == 0 || deep == 0) return 0f;
+        float share = deep / (float) active;
+        float effect = Math.min(1f, share / (float) (UnboundConfig.sleepFullSpeedPercent / 100.0));
+        if (ow.getServer().getTickCount() % 20 == 0) announce(ow, deep, active, effect, time);
+        return effect;
+    }
+
+    /** Action-bar line for everyone in the overworld while anyone sleeps: who's asleep and how fast time runs. */
+    private static void announce(ServerLevel ow, int deep, int active, float effect, long time) {
+        float base = DayCycle.phaseRate(time), fast = fastForwardRate();
+        float speed = fast > base ? (base + (fast - base) * effect) / base : 1f; // vs. this part of the day's speed
+        Component msg = Component.literal(deep + "/" + active + " asleep \u00b7 time x" + Math.round(speed));
+        for (ServerPlayer p : ow.players()) {
+            if (!p.isSpectator()) p.sendOverlayMessage(msg);
+        }
     }
 
     /** Hunger and sanity for {@code delta} clock ticks asleep. Returns true if the player woke up starving. */

@@ -53,11 +53,6 @@ public final class DayCycle {
         return (float) (clockTicks / (minutes * 1200.0));
     }
 
-    /** Daytime for sleeping purposes: the same half as Sanity's day (0..11999). */
-    static boolean isDay(long time) {
-        return Math.floorMod(time, 24000L) < 12000L;
-    }
-
     static Optional<Holder<WorldClock>> overworldClock(MinecraftServer server) {
         ServerLevel ow = server.overworld();
         return ow == null ? Optional.empty() : ow.dimensionType().defaultClock();
@@ -78,10 +73,11 @@ public final class DayCycle {
         lastTotal = total;
 
         boolean advancing = server.getGlobalGameRules().get(GameRules.ADVANCE_TIME);
-        boolean fastForward = advancing && SleepRework.tick(ow, total, delta);
+        float effect = advancing ? SleepRework.tick(ow, total, delta) : 0f;
 
         float target = phaseRate(total);
-        if (fastForward) target = Math.max(target, SleepRework.fastForwardRate());
+        float fast = SleepRework.fastForwardRate();
+        if (effect > 0f && fast > target) target += (fast - target) * effect;
         if (Math.abs(instance.rate() - target) > 1.0e-5f) clocks.setRate(clock.get(), target);
     }
 }

@@ -26,8 +26,11 @@ public final class UnboundConfig {
     public static double sleepHungerPerHour = 2;
     /** Sanity gained per in-game hour slept (full bar is 100). */
     public static double sleepSanityPerHour = 10;
-    /** Wake up when the light changes: sleeping at night ends at sunrise, sleeping by day ends at sunset. */
-    public static boolean wakeAtSunriseAndSunset = true;
+    /**
+     * Share of overworld players (spectators don't count) that must be asleep for full fast-forward speed.
+     * Fewer sleepers speed time up partly: with 50, a quarter of players asleep gives half the speed-up.
+     */
+    public static double sleepFullSpeedPercent = 50;
 
     private UnboundConfig() {}
 
@@ -50,7 +53,7 @@ public final class UnboundConfig {
                 sleepSecondsPerHour = num(p, "sleepSecondsPerHour", sleepSecondsPerHour, 0.25, 150);
                 sleepHungerPerHour = num(p, "sleepHungerPerHour", sleepHungerPerHour, 0, 20);
                 sleepSanityPerHour = num(p, "sleepSanityPerHour", sleepSanityPerHour, 0, 100);
-                wakeAtSunriseAndSunset = bool(p, "wakeAtSunriseAndSunset", wakeAtSunriseAndSunset);
+                sleepFullSpeedPercent = num(p, "sleepFullSpeedPercent", sleepFullSpeedPercent, 1, 100);
             } catch (Exception e) {
                 QuasarUnbound.LOGGER.warn("Couldn't read {}, using defaults", f, e);
             }
@@ -69,7 +72,7 @@ public final class UnboundConfig {
         p.setProperty("sleepSecondsPerHour", Double.toString(sleepSecondsPerHour));
         p.setProperty("sleepHungerPerHour", Double.toString(sleepHungerPerHour));
         p.setProperty("sleepSanityPerHour", Double.toString(sleepSanityPerHour));
-        p.setProperty("wakeAtSunriseAndSunset", Boolean.toString(wakeAtSunriseAndSunset));
+        p.setProperty("sleepFullSpeedPercent", Double.toString(sleepFullSpeedPercent));
         try (Writer w = Files.newBufferedWriter(file())) {
             p.store(w, "Quasar Unbound settings (restart to apply). Day parts are real minutes; "
                     + "sleep numbers are per in-game hour (1/24 of a day).");
