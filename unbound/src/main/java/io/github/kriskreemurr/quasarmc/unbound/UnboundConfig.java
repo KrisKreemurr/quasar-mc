@@ -1,0 +1,94 @@
+package io.github.kriskreemurr.quasarmc.unbound;
+
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+import net.neoforged.fml.loading.FMLPaths;
+
+/**
+ * Quasar Unbound settings, saved to config/quasarmc_unbound.properties (server side: the host's file decides).
+ * Read once at startup; edit the file and restart to change them.
+ */
+public final class UnboundConfig {
+    /** Long days: the overworld clock follows the minutes below instead of vanilla's 20-minute day. */
+    public static boolean longDays = true;
+    /** Real minutes for each part of the day. Default 26 / 4 / 26 / 4 = one hour, 30 min light and 30 min dark. */
+    public static double dayMinutes = 26, duskMinutes = 4, nightMinutes = 26, dawnMinutes = 4;
+
+    /** Sleep rework: sleep any time, sleeping fast-forwards the clock, costs hunger and restores sanity. */
+    public static boolean sleepRework = true;
+    /** Real seconds one in-game hour takes while everyone is asleep. */
+    public static double sleepSecondsPerHour = 3;
+    /** Hunger points (half drumsticks) lost per in-game hour slept. */
+    public static double sleepHungerPerHour = 2;
+    /** Sanity gained per in-game hour slept (full bar is 100). */
+    public static double sleepSanityPerHour = 10;
+    /** Wake up when the light changes: sleeping at night ends at sunrise, sleeping by day ends at sunset. */
+    public static boolean wakeAtSunriseAndSunset = true;
+
+    private UnboundConfig() {}
+
+    private static Path file() {
+        return FMLPaths.CONFIGDIR.get().resolve("quasarmc_unbound.properties");
+    }
+
+    public static void load() {
+        Path f = file();
+        if (Files.exists(f)) {
+            Properties p = new Properties();
+            try (Reader r = Files.newBufferedReader(f)) {
+                p.load(r);
+                longDays = bool(p, "longDays", longDays);
+                dayMinutes = num(p, "dayMinutes", dayMinutes, 0.5, 600);
+                duskMinutes = num(p, "duskMinutes", duskMinutes, 0.1, 120);
+                nightMinutes = num(p, "nightMinutes", nightMinutes, 0.5, 600);
+                dawnMinutes = num(p, "dawnMinutes", dawnMinutes, 0.1, 120);
+                sleepRework = bool(p, "sleepRework", sleepRework);
+                sleepSecondsPerHour = num(p, "sleepSecondsPerHour", sleepSecondsPerHour, 0.25, 150);
+                sleepHungerPerHour = num(p, "sleepHungerPerHour", sleepHungerPerHour, 0, 20);
+                sleepSanityPerHour = num(p, "sleepSanityPerHour", sleepSanityPerHour, 0, 100);
+                wakeAtSunriseAndSunset = bool(p, "wakeAtSunriseAndSunset", wakeAtSunriseAndSunset);
+            } catch (Exception e) {
+                QuasarUnbound.LOGGER.warn("Couldn't read {}, using defaults", f, e);
+            }
+        }
+        save(); // writes defaults for any missing key
+    }
+
+    private static void save() {
+        Properties p = new Properties();
+        p.setProperty("longDays", Boolean.toString(longDays));
+        p.setProperty("dayMinutes", Double.toString(dayMinutes));
+        p.setProperty("duskMinutes", Double.toString(duskMinutes));
+        p.setProperty("nightMinutes", Double.toString(nightMinutes));
+        p.setProperty("dawnMinutes", Double.toString(dawnMinutes));
+        p.setProperty("sleepRework", Boolean.toString(sleepRework));
+        p.setProperty("sleepSecondsPerHour", Double.toString(sleepSecondsPerHour));
+        p.setProperty("sleepHungerPerHour", Double.toString(sleepHungerPerHour));
+        p.setProperty("sleepSanityPerHour", Double.toString(sleepSanityPerHour));
+        p.setProperty("wakeAtSunriseAndSunset", Boolean.toString(wakeAtSunriseAndSunset));
+        try (Writer w = Files.newBufferedWriter(file())) {
+            p.store(w, "Quasar Unbound settings (restart to apply). Day parts are real minutes; "
+                    + "sleep numbers are per in-game hour (1/24 of a day).");
+        } catch (Exception e) {
+            QuasarUnbound.LOGGER.warn("Couldn't write {}", file(), e);
+        }
+    }
+
+    private static boolean bool(Properties p, String key, boolean def) {
+        String v = p.getProperty(key);
+        return v == null ? def : Boolean.parseBoolean(v.trim());
+    }
+
+    private static double num(Properties p, String key, double def, double min, double max) {
+        try {
+            String v = p.getProperty(key);
+            return v == null ? def : Math.max(min, Math.min(max, Double.parseDouble(v.trim())));
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+}

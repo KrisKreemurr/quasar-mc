@@ -12,7 +12,8 @@
     "WaterloggedLanternMixin",
     "TwoHandOffhandSlotMixin",
     "OffGridCarpetCollisionMixin",
-    "OffGridCarpetStepMixin"
+    "OffGridCarpetStepMixin",
+    "SleepStatusNoSkipMixin"
   ],
   "injectors": {
     "defaultRequire": 1

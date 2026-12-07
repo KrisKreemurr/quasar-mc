@@ -88,6 +88,14 @@ public final class Sanity {
         send(p);
     }
 
+    /** Changes sanity without sending at once; the once-a-second tick sends it when the dial moves. */
+    public static void add(ServerPlayer p, float amount) {
+        if (amount == 0f) return;
+        float v = get(p);
+        float nv = Math.max(0f, Math.min(MAX, v + amount));
+        if (nv != v) p.setData(SANITY, nv);
+    }
+
     private static void tick(ServerPlayer p) {
         if (p.isSpectator() || p.tickCount % 20 != 0) return;
         float v = get(p);
