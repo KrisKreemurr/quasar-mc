@@ -13,36 +13,37 @@ jobs:
         with: { java-version: '25', distribution: 'temurin' }
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew && ./gradlew :unbound:createMinecraftArtifacts :unbound:compileJava
-      - name: Extract sources
+      - name: Decompile selected classes
         run: |
           set -x
-          find . ~/.gradle -name '*.jar' 2>/dev/null | grep -i -e neoforge -e minecraft -e moddev | grep -v -e '/wrapper/' | tee alljars.txt
-          grep -i -e sources alljars.txt | tee jars.txt
-          for j in $(grep -v sources alljars.txt | grep -i -e merged -e client-extra -e 'neoforge-26.3.0.115.jar' -e 'minecraft'); do unzip -l "$j" 2>/dev/null | grep -i -e 'data/minecraft/world_clock' -e 'data/minecraft/timeline' -e 'clock' | head -50 | sed "s|^|$j: |"; done > clockres.txt || true
-          for j in $(grep -v sources alljars.txt); do unzip -oq "$j" 'data/minecraft/world_clock/*' 'data/minecraft/timeline/*' -d res-all 2>/dev/null || true; done
-          mkdir -p out; cp -r res-all out/ 2>/dev/null || true; cp clockres.txt alljars.txt out/
-          mkdir -p src-all out
-          for j in $(cat jars.txt); do unzip -oq "$j" -d src-all || true; done
-          cd src-all
-          find . -iname '*clock*' -o -ipath '*/clock/*' > ../out/clock-files.txt
-          find . -iname '*sleep*' > ../out/sleep-files.txt
-          find . -iname '*TickRate*' -o -iname 'TimeCommand.java' -o -iname 'GameRules.java' -o -iname 'SleepStatus.java' | tee -a ../out/other-files.txt
-          for f in $(cat ../out/clock-files.txt ../out/sleep-files.txt ../out/other-files.txt) \
-                   ./net/minecraft/world/level/Level.java ./net/minecraft/server/level/ServerLevel.java \
-                   ./net/minecraft/server/level/ServerPlayer.java ./net/minecraft/world/entity/player/Player.java \
-                   ./net/minecraft/world/level/block/BedBlock.java ./net/minecraft/world/food/FoodData.java \
-                   ./net/minecraft/world/entity/LivingEntity.java ./net/minecraft/world/level/storage/ServerLevelData.java \
-                   ./net/minecraft/server/MinecraftServer.java ./net/minecraft/world/entity/monster/Phantom.java \
-                   $(find ./net/minecraft/world/clock ./net/minecraft/world/timeline ./net/minecraft/world/attribute -name '*.java' 2>/dev/null); do
-            if [ -f "$f" ]; then mkdir -p "../out/$(dirname $f)"; cp "$f" "../out/$f"; fi
-          done
-          grep -rln -i 'sleep' ./net/neoforged/neoforge/event > ../out/neoforge-sleep-events.txt || true
-          for f in $(cat ../out/neoforge-sleep-events.txt); do mkdir -p "../out/$(dirname $f)"; cp "$f" "../out/$f"; done
-          grep -rn -i 'clock' ./net/minecraft --include=*.java | grep -v '^\./net/minecraft/client' | head -400 > ../out/clock-grep.txt || true
+          J=$(find unbound/build/moddev/artifacts -name 'minecraft-patched-*.jar' | head -1)
+          mkdir -p cls out/mc
+          cd cls
+          unzip -oq "../$J" \
+            'net/minecraft/world/clock/*' 'net/minecraft/client/ClientClockManager*' 'net/minecraft/world/timeline/*' \
+            'net/minecraft/server/level/ServerLevel*' 'net/minecraft/server/level/ServerPlayer.class' 'net/minecraft/server/level/ServerPlayer$*' \
+            'net/minecraft/world/entity/player/Player.class' 'net/minecraft/world/entity/player/Player$*' \
+            'net/minecraft/server/players/SleepStatus*' 'net/minecraft/world/TickRateManager*' 'net/minecraft/server/ServerTickRateManager*' \
+            'net/minecraft/world/level/gamerules/GameRules.class' 'net/minecraft/server/commands/TimeCommand*' 'net/minecraft/server/commands/TickCommand*' \
+            'net/minecraft/world/level/block/BedBlock*' 'net/minecraft/world/food/FoodData*' 'net/minecraft/world/level/Level.class' \
+            'net/minecraft/network/protocol/game/*Clock*' 'net/minecraft/network/protocol/game/*SetTime*' \
+            'net/minecraft/world/level/levelgen/PhantomSpawner*' 'net/minecraft/client/multiplayer/ClientLevel.class' \
+            'net/minecraft/client/gui/screens/InBedChatScreen*' 'net/minecraft/server/MinecraftServer.class' || true
+          find . -name '*.class' | wc -l
+          zip -qr ../sel.jar .
+          cd ..
+          curl -sSL -o vf.jar https://repo1.maven.org/maven2/org/vineflower/vineflower/1.11.1/vineflower-1.11.1.jar
+          java -jar vf.jar -dgs=1 -e="$J" sel.jar out/mc/ > vf.log 2>&1 || tail -20 vf.log
+          ls out/mc
+          cd out/mc && (unzip -oq sel.jar && rm sel.jar) 2>/dev/null || true
+          find . -name '*.java' | wc -l
+      - name: Keep NeoForge sleep hooks
+        run: |
+          S=$(find ~/.gradle -name 'neoforge-26.3.0.115-sources.jar' | head -1)
+          mkdir -p out/nf && cd out/nf && unzip -oq "$S" 'net/neoforged/neoforge/event/EventHooks.java' 'net/neoforged/neoforge/event/entity/player/*Sleep*' 'net/neoforged/neoforge/event/level/Sleep*' 'net/neoforged/neoforge/event/entity/player/PlayerWakeUpEvent.java' 'net/neoforged/neoforge/event/level/*Clock*' 'net/neoforged/neoforge/event/tick/*' || true
       - name: Commit results
         run: |
-          rm -rf out/net/neoforged
-          echo "::warning::jars: $(cat out/alljars.txt 2>/dev/null | sed 's|.*/||' | tr '\n' ' ' | head -c 3000)"
+                    echo "::warning::jars: $(cat out/alljars.txt 2>/dev/null | sed 's|.*/||' | tr '\n' ' ' | head -c 3000)"
           echo "::warning::files: $(find out -type f | wc -l) $(du -sh out | cut -f1)"
           git config user.name probe-bot && git config user.email probe@users.noreply.github.com
           git add -A -f out 2>&1 | tail -3 || true
