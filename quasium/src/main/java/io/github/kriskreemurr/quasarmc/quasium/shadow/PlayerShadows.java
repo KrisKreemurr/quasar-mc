@@ -80,9 +80,9 @@ public final class PlayerShadows {
     private static final float COVERAGE = 32f;          // player map: blocks across
     private static final float TERRAIN_COVERAGE = 128f; // cached terrain map: blocks across (32 px per block)
     private static final int TERRAIN_SIZE = 4096;
-    private static final double TERRAIN_STEP = Math.toRadians(0.2); // terrain map redraw per sun step
+    private static final double TERRAIN_STEP = Math.toRadians(0.4); // terrain map redraw per sun step (the two maps crossfade between steps)
     private static final double TERRAIN_MOVE = 12.0;     // ...or after the camera moved this far (blocks)
-    private static final long TERRAIN_MAX_AGE = 2_000_000_000L; // ...or at least every 2 s (non-full block edits)
+    private static final long TERRAIN_MAX_AGE = 8_000_000_000L; // ...or at least every 8 s (non-full block edits)
     /** players farther than this from the camera cast no shadow */
     private static final double CASTER_RADIUS = 14.0;
     /** blocks in front of / behind the shadow map centre along the sun direction */
@@ -763,6 +763,20 @@ public final class PlayerShadows {
 
     private static void drawTerrainMap(TerrainMap m, CameraRenderState main, Vec3 cam, GpuDevice device,
                                        CommandEncoder encoder) {
+        long t0 = System.nanoTime();
+        try {
+            drawTerrainMapImpl(m, main, cam, device, encoder);
+        } finally {
+            long dt = System.nanoTime() - t0;
+            if (m == far) { farRedraws++; farRedrawNs += dt; } else { nearRedraws++; nearRedrawNs += dt; }
+        }
+    }
+
+    private static int nearRedraws, farRedraws;
+    private static long nearRedrawNs, farRedrawNs;
+
+    private static void drawTerrainMapImpl(TerrainMap m, CameraRenderState main, Vec3 cam, GpuDevice device,
+                                           CommandEncoder encoder) {
         double angle = m.angle;
         double sx = Math.cos(angle), sy = Math.sin(angle);
         Matrix4f view = new Matrix4f().lookAlong((float) -sx, (float) -sy, 0f, 0f, 0f, 1f);
@@ -1028,12 +1042,17 @@ public final class PlayerShadows {
             line = "Player shadows: failed (see log)";
         } else {
             double secs = (now - windowStart) / 1e9;
-            int redraws = terrainRedraws;
+            String near = String.format("near %.1f/s", nearRedraws / secs)
+                    + (nearRedraws > 0 ? String.format(" (%.2f ms CPU each)", nearRedrawNs / 1e6 / nearRedraws) : "");
+            String farS = (far != null && far.valid) || farRedraws > 0 ? String.format(", far %.1f/s", farRedraws / secs)
+                    + (farRedraws > 0 ? String.format(" (%.2f ms CPU each)", farRedrawNs / 1e6 / farRedraws) : "") : "";
+            nearRedraws = farRedraws = 0;
+            nearRedrawNs = farRedrawNs = 0;
             terrainRedraws = 0;
             int reuses = mapReuses;
             mapReuses = 0;
-            line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain map %.1f redraws/s, %.1f casters, player map reused %d%%, CPU %.3f ms",
-                    redraws / secs, sumCasters / (double) frames, frames > 0 ? Math.round(100.0 * reuses / frames) : 0,
+            line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain " + near + farS + ", %.1f casters, player map reused %d%%, CPU %.3f ms",
+                    sumCasters / (double) frames, frames > 0 ? Math.round(100.0 * reuses / frames) : 0,
                     sumNs / 1e6 / frames);
         }
         sumNs = sumCasters = frames = 0;
