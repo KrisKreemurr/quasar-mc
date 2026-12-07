@@ -13,8 +13,11 @@ jobs:
       - name: Dump
         run: |
           MC=$(find unbound/build quasium/build ~/.gradle -name 'minecraft-patched-*.jar' 2>/dev/null | head -1)
-          mkdir x && cd x && unzip -q "../$MC" 'data/minecraft/recipe/*grate*' 'data/minecraft/recipe/*bars*' 'data/minecraft/recipe/glass_pane.json' 'data/minecraft/loot_table/blocks/copper_grate.json' 'data/minecraft/loot_table/blocks/*bars*' 'assets/minecraft/blockstates/copper_grate.json' 'assets/minecraft/blockstates/copper_bars.json' 'assets/minecraft/blockstates/iron_bars.json' 'assets/minecraft/models/block/copper_grate.json' 'assets/minecraft/models/block/*bars*' 'assets/minecraft/items/copper_grate.json' 'assets/minecraft/items/copper_bars.json' 'assets/minecraft/items/iron_bars.json' 'data/minecraft/tags/block/mineable/pickaxe.json' 'data/minecraft/tags/block/needs_stone_tool.json' 'data/minecraft/tags/block/needs_iron_tool.json' 2>/dev/null; cd ..
-          for f in $(find x -type f | sort); do echo "=== $f"; cat "$f"; echo; done | grep -v '^\s*$' | head -900
-          echo "=== tags grep"; grep -n "grate\|bars" x/data/minecraft/tags/block/*.json x/data/minecraft/tags/block/mineable/pickaxe.json | head
-          for c in net.minecraft.world.level.block.WaterloggedTransparentBlock net.minecraft.world.level.block.IronBarsBlock net.minecraft.world.level.block.WeatheringCopperBarsBlock; do echo "=== $c"; javap -p -cp "$MC" "$c" 2>&1 | head -40; done
-          echo "=== Blocks grate/bars"; javap -c -p -cp "$MC" net.minecraft.world.level.block.Blocks > blocks.txt; grep -n -A40 'String copper_grate' blocks.txt | head -60; grep -n -A30 'String iron_bars' blocks.txt | head -40
+          unzip -l "$MC" | grep -i "ItemBlockRenderTypes\|ChunkSectionLayer\|SoundType.class"
+          javap -p -cp "$MC" net.minecraft.client.renderer.ItemBlockRenderTypes 2>&1 | head -20
+          javap -p -cp "$MC" net.minecraft.client.renderer.chunk.ChunkSectionLayer 2>&1 | head -30
+          grep -l "" /dev/null
+          for c in net.minecraft.client.renderer.block.model.BakedQuad net.minecraft.client.resources.model.sprite.Material; do javap -p -cp "$MC" $c 2>&1 | grep -i "layer\|transluc\|class " ; done
+          javap -p -cp "$MC" net.minecraft.world.level.block.SoundType | grep -i "grate\|METAL\|COPPER " 
+          javap -c -p -cp "$MC" net.minecraft.world.level.block.Blocks > b.txt; L=$(grep -n '"copper_grate"\|String copper_grate' b.txt | head -1 | cut -d: -f1); echo "line $L"; sed -n "$((L)),$((L+45))p" b.txt
+          javap -p -cp "$MC" 'net.minecraft.world.level.block.state.BlockBehaviour$Properties' | grep -i "spawn\|conductor\|suffoc\|viewblock\|noOcclusion\|requiresCorrect\|strength\|sound"
