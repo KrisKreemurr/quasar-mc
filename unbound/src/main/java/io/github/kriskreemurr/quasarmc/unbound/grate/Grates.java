@@ -43,8 +43,7 @@ public final class Grates {
                 .noOcclusion()
                 .isValidSpawn((state, level, pos, type) -> false)
                 .isRedstoneConductor((state, level, pos) -> false)
-                .isSuffocating((state, level, pos) -> false)
-                .isViewBlocking((state, level, pos) -> false);
+                .isSuffocating((state, level, pos) -> false);
     }
 
     private static Supplier<Block> grate(String name, MapColor color, float hardness) {
