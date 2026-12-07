@@ -9,6 +9,8 @@ import net.neoforged.fml.common.Mod;
 public class QuasiumClient {
     public QuasiumClient(IEventBus modEventBus) {
         io.github.kriskreemurr.quasarmc.quasium.client.F3Snapshot.register(modEventBus);
+        // music only from jukeboxes, played through an old-speaker filter
+        io.github.kriskreemurr.quasarmc.quasium.audio.JukeboxRadio.register();
         // player shadows: the entity-pipeline variant that writes skin-pixel positions and normals
         modEventBus.addListener((net.neoforged.neoforge.client.pipeline.RegisterPipelineModifiersEvent e) ->
                 e.register(io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.DATA,

@@ -42,6 +42,10 @@ public final class QuasiumConfig {
     public static volatile boolean selfShadows = false;
     /** Smooth camera (Voices of the Void style): 0 off, 1 snappy, 2 smooth. */
     public static volatile int smoothCamera = 1;
+    /** Vanilla background music (menus, overworld, Nether...). Off: music only comes from jukeboxes/discs. Config file only. */
+    public static volatile boolean backgroundMusic = false;
+    /** Jukebox songs play through an "old speaker" band-pass filter. Config file only. */
+    public static volatile boolean jukeboxFilter = true;
 
     /** Colour grading (percent). Saturation 0..200 (100 = unchanged), contrast 50..150 (100 = unchanged),
      * whiteness 0..100 (50 = unchanged; higher = bright colours reach white sooner). */
@@ -85,6 +89,8 @@ public final class QuasiumConfig {
             blockShadows = Boolean.parseBoolean(p.getProperty("blockShadows", "true"));
             smoothCamera = clamp(Integer.parseInt(p.getProperty("smoothCamera", "1")), 0, 2);
             selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
+            backgroundMusic = Boolean.parseBoolean(p.getProperty("backgroundMusic", "false"));
+            jukeboxFilter = Boolean.parseBoolean(p.getProperty("jukeboxFilter", "true"));
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
             contrast = clamp(Integer.parseInt(p.getProperty("contrast", "100")), 50, 150);
             whiteness = clamp(Integer.parseInt(p.getProperty("whiteness", "40")), 0, 100);
@@ -109,6 +115,8 @@ public final class QuasiumConfig {
         p.setProperty("blockShadows", Boolean.toString(blockShadows));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("smoothCamera", Integer.toString(smoothCamera));
+        p.setProperty("backgroundMusic", Boolean.toString(backgroundMusic));
+        p.setProperty("jukeboxFilter", Boolean.toString(jukeboxFilter));
         p.setProperty("saturation", Integer.toString(saturation));
         p.setProperty("contrast", Integer.toString(contrast));
         p.setProperty("whiteness", Integer.toString(whiteness));
