@@ -50,6 +50,10 @@ public final class QuasiumConfig {
     /** Jukebox songs play through an "old speaker" band-pass filter. Config file only. */
     public static volatile boolean jukeboxFilter = true;
 
+    /** NVIDIA DLSS Frame Generation: 0 off, 1 = 2x, 2 = 3x, 3 = 4x (3x/4x need an RTX 50; clamped to what the GPU can).
+     * Switching it on the first time needs a restart: Streamline has to be in place before Vulkan starts. */
+    public static volatile int frameGen = 0;
+
     /** Colour grading (percent). Saturation 0..200 (100 = unchanged), contrast 50..150 (100 = unchanged),
      * whiteness 0..100 (50 = unchanged; higher = bright colours reach white sooner). */
     public static volatile int saturation = 150;
@@ -99,6 +103,7 @@ public final class QuasiumConfig {
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
             contrast = clamp(Integer.parseInt(p.getProperty("contrast", "100")), 50, 150);
             whiteness = clamp(Integer.parseInt(p.getProperty("whiteness", "40")), 0, 100);
+            frameGen = clamp(Integer.parseInt(p.getProperty("frameGen", "0").trim()), 0, 3);
         } catch (Exception e) {
             Quasium.LOGGER.warn("Could not read Quasium config, using defaults", e);
         }
@@ -126,6 +131,7 @@ public final class QuasiumConfig {
         p.setProperty("saturation", Integer.toString(saturation));
         p.setProperty("contrast", Integer.toString(contrast));
         p.setProperty("whiteness", Integer.toString(whiteness));
+        p.setProperty("frameGen", Integer.toString(frameGen));
         try (Writer w = Files.newBufferedWriter(file())) {
             p.store(w, "Quasium settings");
         } catch (Exception e) {

@@ -45,5 +45,8 @@
   "quasarmc_quasium.options.smooth_camera.tooltip": "Looking around eases in at the end of each mouse movement instead of stopping dead (Voices of the Void style). Snappy: barely noticeable lag, smooth feel. Smooth: softer. Not the same as vanilla's floaty cinematic camera.",
   "quasarmc_quasium.options.shadow_distance": "Shadow Distance",
   "quasarmc_quasium.options.shadow_distance.chunks": "%s Chunks",
-  "quasarmc_quasium.options.shadow_distance.tooltip": "How far block shadows reach. 2 and 4 chunks use only the sharp near shadows. 8 and 16 add a softer, rarely redrawn far layer (the further, the coarser). Needs Block Shadows."
+  "quasarmc_quasium.options.shadow_distance.tooltip": "How far block shadows reach. 2 and 4 chunks use only the sharp near shadows. 8 and 16 add a softer, rarely redrawn far layer (the further, the coarser). Needs Block Shadows.",
+  "quasarmc_quasium.options.frame_gen": "Frame Gen",
+  "quasarmc_quasium.options.frame_gen.restart": "%s (restart)",
+  "quasarmc_quasium.options.frame_gen.tooltip": "NVIDIA DLSS Frame Generation: the GPU adds generated frames between real ones. Needs an RTX 40 or 50 card (3x and 4x: RTX 50 only) and VSync off. Turns NVIDIA Reflex on with it. Switching it on the first time needs a restart. Best when your FPS is below your monitor's refresh rate; above it, it only adds a little delay. Early version: moving mobs, players and your held item can smear a little."
 }

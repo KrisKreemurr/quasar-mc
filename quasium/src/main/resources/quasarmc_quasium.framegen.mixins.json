@@ -1,0 +1,16 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.kriskreemurr.quasarmc.quasium.mixin.framegen",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GameRendererFrameGenMixin",
+    "MinecraftFrameGenMixin",
+    "NativeLibrariesBootstrapMixin",
+    "VulkanGpuSurfaceFrameGenMixin",
+    "VulkanGpuTextureAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -12,6 +12,10 @@ ${mod_description}
 [[mixins]]
     config="quasarmc_quasium.mixins.json"
 
+# Frame generation (NVIDIA Streamline): kept apart so a problem there never stops the game from starting
+[[mixins]]
+    config="quasarmc_quasium.framegen.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

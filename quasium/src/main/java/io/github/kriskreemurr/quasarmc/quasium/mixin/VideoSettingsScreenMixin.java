@@ -425,6 +425,15 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .width(150)
                 .build();
         this.list.addSmall(shadowDistance, smoothCamera);
+        Button frameGen = Button.builder(quasium$frameGenLabel(), button -> {
+                    QuasiumConfig.frameGen = (QuasiumConfig.frameGen + 1) % 4;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$frameGenLabel());
+                })
+                .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.frame_gen.tooltip")))
+                .width(150)
+                .build();
+        this.list.addSmall(frameGen, null);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -481,6 +490,16 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     private static Component quasium$shadowDistanceLabel() {
         return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.shadow_distance"),
                 Component.translatable("quasarmc_quasium.options.shadow_distance.chunks", QuasiumConfig.shadowDistance));
+    }
+
+    @Unique
+    private static Component quasium$frameGenLabel() {
+        int f = QuasiumConfig.frameGen;
+        Component value = f == 0 ? CommonComponents.OPTION_OFF : Component.literal((f + 1) + "x");
+        if (f > 0 && !io.github.kriskreemurr.quasarmc.quasium.framegen.FrameGenNative.running()) {
+            value = Component.translatable("quasarmc_quasium.options.frame_gen.restart", value);
+        }
+        return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.frame_gen"), value);
     }
 
     @Unique

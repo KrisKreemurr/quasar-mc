@@ -234,6 +234,13 @@ QL_EXPORT int qlsl_boot(const char* dirUtf8)
     sDir = wide;
     const std::wstring path = sDir + L"\\sl.interposer.dll";
 #if defined(_WIN32) && !defined(QL_SYNTAX_CHECK)
+    // Something (the loading screen?) already loaded the Vulkan loader: SDL would refuse a
+    // second, different loader, and Minecraft would lose Vulkan. Leave it alone.
+    if (GetModuleHandleW(L"vulkan-1.dll"))
+    {
+        sNote = "the Vulkan loader was already in use before Quasium could hand it to Streamline";
+        return 0;
+    }
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
     {
         sNote = "sl.interposer.dll is missing";
