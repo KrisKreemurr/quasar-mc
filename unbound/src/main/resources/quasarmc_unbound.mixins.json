@@ -15,7 +15,8 @@
     "OffGridCarpetStepMixin",
     "SleepStatusNoSkipMixin",
     "OffGridBedSleepMixin",
-    "OffGridBedRespawnMixin"
+    "OffGridBedRespawnMixin",
+    "MoonNightsLevelMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -29,6 +30,7 @@
     "client.TwoHandItemLayerMixin",
     "client.OffGridSleeperStateMixin",
     "client.OffGridSleeperRendererMixin",
-    "client.OffGridSleeperCameraMixin"
+    "client.OffGridSleeperCameraMixin",
+    "client.MoonNightsLightmapMixin"
   ]
 }

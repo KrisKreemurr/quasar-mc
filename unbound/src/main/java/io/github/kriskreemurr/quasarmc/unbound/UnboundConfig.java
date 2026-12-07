@@ -32,6 +32,9 @@ public final class UnboundConfig {
      */
     public static double sleepFullSpeedPercent = 50;
 
+    /** Moon phases matter: full-moon nights brighter, new-moon nights light 0 outside and nearly black. */
+    public static boolean moonPhases = true;
+
     private UnboundConfig() {}
 
     private static Path file() {
@@ -54,6 +57,7 @@ public final class UnboundConfig {
                 sleepHungerPerHour = num(p, "sleepHungerPerHour", sleepHungerPerHour, 0, 20);
                 sleepSanityPerHour = num(p, "sleepSanityPerHour", sleepSanityPerHour, 0, 100);
                 sleepFullSpeedPercent = num(p, "sleepFullSpeedPercent", sleepFullSpeedPercent, 1, 100);
+                moonPhases = bool(p, "moonPhases", moonPhases);
             } catch (Exception e) {
                 QuasarUnbound.LOGGER.warn("Couldn't read {}, using defaults", f, e);
             }
@@ -73,6 +77,7 @@ public final class UnboundConfig {
         p.setProperty("sleepHungerPerHour", Double.toString(sleepHungerPerHour));
         p.setProperty("sleepSanityPerHour", Double.toString(sleepSanityPerHour));
         p.setProperty("sleepFullSpeedPercent", Double.toString(sleepFullSpeedPercent));
+        p.setProperty("moonPhases", Boolean.toString(moonPhases));
         try (Writer w = Files.newBufferedWriter(file())) {
             p.store(w, "Quasar Unbound settings (restart to apply). Day parts are real minutes; "
                     + "sleep numbers are per in-game hour (1/24 of a day).");
