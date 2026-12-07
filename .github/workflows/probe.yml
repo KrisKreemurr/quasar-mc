@@ -13,11 +13,10 @@ jobs:
       - name: Dump
         run: |
           MC=$(find unbound/build quasium/build ~/.gradle -name 'minecraft-patched-*.jar' 2>/dev/null | head -1)
-          unzip -l "$MC" | grep -i "ItemBlockRenderTypes\|ChunkSectionLayer\|SoundType.class"
-          javap -p -cp "$MC" net.minecraft.client.renderer.ItemBlockRenderTypes 2>&1 | head -20
-          javap -p -cp "$MC" net.minecraft.client.renderer.chunk.ChunkSectionLayer 2>&1 | head -30
-          grep -l "" /dev/null
-          for c in net.minecraft.client.renderer.block.model.BakedQuad net.minecraft.client.resources.model.sprite.Material; do javap -p -cp "$MC" $c 2>&1 | grep -i "layer\|transluc\|class " ; done
-          javap -p -cp "$MC" net.minecraft.world.level.block.SoundType | grep -i "grate\|METAL\|COPPER " 
-          javap -c -p -cp "$MC" net.minecraft.world.level.block.Blocks > b.txt; L=$(grep -n '"copper_grate"\|String copper_grate' b.txt | head -1 | cut -d: -f1); echo "line $L"; sed -n "$((L)),$((L+45))p" b.txt
-          javap -p -cp "$MC" 'net.minecraft.world.level.block.state.BlockBehaviour$Properties' | grep -i "spawn\|conductor\|suffoc\|viewblock\|noOcclusion\|requiresCorrect\|strength\|sound"
+          NF=$(find ~/.gradle -name 'neoforge-26.3*-userdev.jar' | head -1)
+          echo "NF=$NF"
+          for j in "$NF" "$MC"; do unzip -l "$j" | grep -i "data_maps\|Oxidizable\|Waxable\|DataMapHooks" ; done
+          javap -p -cp "$MC" net.neoforged.neoforge.registries.datamaps.builtin.Oxidizable 2>&1 | head
+          javap -p -cp "$MC" net.neoforged.neoforge.registries.datamaps.builtin.Waxable 2>&1 | head
+          javap -p -cp "$MC" net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps 2>&1 | grep -i "oxid\|wax"
+          javap -c -p -cp "$MC" net.minecraft.world.level.block.WeatheringCopper 2>&1 | grep -i "DataMap\|getNext\|invoke" | head -20
