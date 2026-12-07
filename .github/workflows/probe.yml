@@ -1,0 +1,20 @@
+name: Probe
+on: [push]
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/probe/grates'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '25', distribution: 'temurin' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew :unbound:compileJava -q || true
+      - name: Dump
+        run: |
+          MC=$(find unbound/build quasium/build ~/.gradle -name 'minecraft-patched-*.jar' 2>/dev/null | head -1)
+          mkdir x && cd x && unzip -q "../$MC" 'data/minecraft/recipe/*grate*' 'data/minecraft/recipe/*bars*' 'data/minecraft/recipe/glass_pane.json' 'data/minecraft/loot_table/blocks/copper_grate.json' 'data/minecraft/loot_table/blocks/*bars*' 'assets/minecraft/blockstates/copper_grate.json' 'assets/minecraft/blockstates/copper_bars.json' 'assets/minecraft/blockstates/iron_bars.json' 'assets/minecraft/models/block/copper_grate.json' 'assets/minecraft/models/block/*bars*' 'assets/minecraft/items/copper_grate.json' 'assets/minecraft/items/copper_bars.json' 'assets/minecraft/items/iron_bars.json' 'data/minecraft/tags/block/mineable/pickaxe.json' 'data/minecraft/tags/block/needs_stone_tool.json' 'data/minecraft/tags/block/needs_iron_tool.json' 2>/dev/null; cd ..
+          for f in $(find x -type f | sort); do echo "=== $f"; cat "$f"; echo; done | grep -v '^\s*$' | head -900
+          echo "=== tags grep"; grep -n "grate\|bars" x/data/minecraft/tags/block/*.json x/data/minecraft/tags/block/mineable/pickaxe.json | head
+          for c in net.minecraft.world.level.block.WaterloggedTransparentBlock net.minecraft.world.level.block.IronBarsBlock net.minecraft.world.level.block.WeatheringCopperBarsBlock; do echo "=== $c"; javap -p -cp "$MC" "$c" 2>&1 | head -40; done
+          echo "=== Blocks grate/bars"; javap -c -p -cp "$MC" net.minecraft.world.level.block.Blocks > blocks.txt; grep -n -A40 'String copper_grate' blocks.txt | head -60; grep -n -A30 'String iron_bars' blocks.txt | head -40
