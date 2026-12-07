@@ -408,25 +408,35 @@ public final class PlayerShadows {
             ub.putFloat(208, blocks.maxY());
             // cached terrain map: camera-relative world -> its clip space; x = 1 / size, y = valid
             boolean terrainOn = blockOn && terrainValid;
+            float blend = terrainOn ? terrainBlend : 0f;
             if (terrainOn) {
-                new Matrix4f(terrainProj).mul(terrainView).translate((float) (cam.x - terrainSunPos.x),
-                        (float) (cam.y - terrainSunPos.y), (float) (cam.z - terrainSunPos.z)).get(224, ub);
+                TerrainMap lo = tLoMap(), hi = tHiMap();
+                new Matrix4f(lo.proj).mul(lo.view).translate((float) (cam.x - lo.sunPos.x),
+                        (float) (cam.y - lo.sunPos.y), (float) (cam.z - lo.sunPos.z)).get(224, ub);
+                if (blend > 0f) {
+                    new Matrix4f(hi.proj).mul(hi.view).translate((float) (cam.x - hi.sunPos.x),
+                            (float) (cam.y - hi.sunPos.y), (float) (cam.z - hi.sunPos.z)).get(304, ub);
+                }
             }
+            // w = how far the sun is from the lo step towards the hi step (0 = lo map only)
             ub.putFloat(288, 1f / TERRAIN_SIZE).putFloat(292, terrainOn ? 1f : 0f)
-                    .putFloat(296, (float) (1.5 * TERRAIN_COVERAGE / TERRAIN_SIZE)); // terrain normal offset
+                    .putFloat(296, (float) (1.5 * TERRAIN_COVERAGE / TERRAIN_SIZE)) // terrain normal offset
+                    .putFloat(300, blend);
             GpuBufferSlice blockSolid = encoder.transientMemory().uploadGpu(blocks.blockingBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice blockLeaves = encoder.transientMemory().uploadGpu(blocks.roofBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice blockSkyHi = encoder.transientMemory().uploadGpu(blocks.skyHiBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice vertices = encoder.transientMemory().uploadGpu(vb, 16, GpuBuffer.USAGE_VERTEX);
             GpuBufferSlice uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
             // (the terrain sampler needs an image even when block shadows are off: the player map stands in)
-            GpuTextureView terrainTex = blockOn && terrainValid ? tDepthView : depthView;
+            GpuTextureView terrainTex = blockOn && terrainValid ? tLoMap().depthView : depthView;
+            GpuTextureView terrainTex2 = blockOn && terrainValid && terrainBlend > 0f ? tHiMap().depthView : terrainTex;
             // colour only: the main depth image is read as a texture, so it must not be attached
             try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadows", mainColor, Optional.empty())) {
                 pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
                 pass.setUniform("MainDepth", mainDepth, sampler);
                 pass.setUniform("ShadowDepth", depthView, sampler);
                 pass.setUniform("TerrainDepth", terrainTex, sampler);
+                pass.setUniform("TerrainDepth2", terrainTex2, sampler);
                 pass.setUniform("PlayerData", dataColorView, sampler);
                 pass.setUniform("PlayerDepth", dataDepthView, sampler);
                 pass.setUniform("BlockSolid", blockSolid);
@@ -543,29 +553,73 @@ public final class PlayerShadows {
         dataCleared = false;
     }
 
-    // --- cached terrain shadow map -----------------------------------------------------------------------------------
-    private static GpuTexture tColor, tDepth;
-    private static GpuTextureView tColorView, tDepthView;
+    // --- cached terrain shadow maps ---------------------------------------------------------------------------------
+    // Two maps: the sun step just below the real sun angle (lo) and the one just above (hi). The apply pass blends them
+    // by how far the sun is between the two steps, so terrain shadows glide instead of snapping each step. Crossing a
+    // step only redraws one map (the old hi becomes lo); at most one map is redrawn per frame.
+    private static final class TerrainMap {
+        GpuTexture color, depth;
+        GpuTextureView colorView, depthView;
+        boolean valid, dirty = true;
+        double angle = Double.NaN;      // the sun step this map should show
+        double drawnAngle = Double.NaN; // the sun step it does show (stale-but-usable while a redraw is pending)
+        Matrix4f view, proj;
+        Vec3 sunPos;
+    }
+    private static final TerrainMap[] tMaps = {new TerrainMap(), new TerrainMap()};
+    private static int tLo = 0; // index of the lower-step map; the other one is hi
+    private static float terrainBlend; // 0 = all lo, 1 = all hi
     private static boolean terrainValid;
-    private static double terrainAngle = Double.NaN;
-    private static Vec3 terrainAround, terrainSunPos;
-    private static Matrix4f terrainView, terrainProj;
+    private static Vec3 terrainAround;
     private static long terrainVersion = -1, terrainTime;
     private static ClientLevel terrainLevel;
     private static int terrainRedraws;
 
+    private static TerrainMap tLoMap() { return tMaps[tLo]; }
+    private static TerrainMap tHiMap() { return tMaps[1 - tLo]; }
+
     /**
-     * Redraws the terrain shadow map only when it is out of date: the sun took a TERRAIN_STEP, the camera moved
-     * TERRAIN_MOVE blocks, the block map changed (loading, block edits), the world changed, or it is 2 s old.
+     * Keeps the two terrain maps at the sun steps around the real sun angle. A map is redrawn when the sun reaches a
+     * new step (only the new hi), or when the world around it changed: the camera moved TERRAIN_MOVE blocks, the block
+     * map changed (loading, block edits), the world changed, or it is 2 s old (both, lo first, hi on the next frame).
      */
     private static void updateTerrain(CameraRenderState main, ClientLevel level, Vec3 cam, double time, GpuDevice device,
                                       CommandEncoder encoder) {
-        double angle = Math.floor(time / 24000.0 * Math.PI * 2.0 / TERRAIN_STEP) * TERRAIN_STEP;
+        double exact = time / 24000.0 * Math.PI * 2.0;
+        double a0 = Math.floor(exact / TERRAIN_STEP) * TERRAIN_STEP, a1 = a0 + TERRAIN_STEP;
         long now = System.nanoTime();
-        boolean stale = !terrainValid || level != terrainLevel || angle != terrainAngle
-                || terrainAround == null || cam.distanceToSqr(terrainAround) > TERRAIN_MOVE * TERRAIN_MOVE
+        boolean worldStale = level != terrainLevel || terrainAround == null
+                || cam.distanceToSqr(terrainAround) > TERRAIN_MOVE * TERRAIN_MOVE
                 || blocks.version() != terrainVersion || now - terrainTime > TERRAIN_MAX_AGE;
-        if (!stale) return;
+        if (worldStale) {
+            for (TerrainMap m : tMaps) m.dirty = true;
+            terrainLevel = level;
+            terrainAround = cam;
+            terrainVersion = blocks.version();
+            terrainTime = now;
+        }
+        if (tLoMap().angle != a0) {
+            if (tHiMap().angle == a0) {
+                tLo = 1 - tLo;              // the sun reached the next step: old hi is the new lo
+            } else {
+                tLoMap().dirty = true;      // jumped (time set, first frame): both
+                tLoMap().angle = a0;
+            }
+            tHiMap().angle = a1;
+            tHiMap().dirty = true;
+        }
+        TerrainMap lo = tLoMap(), hi = tHiMap();
+        if (lo.dirty) drawTerrainMap(lo, main, cam, device, encoder);
+        else if (hi.dirty) drawTerrainMap(hi, main, cam, device, encoder);
+        // a map waiting for a world redraw is still fine for a frame; one showing the wrong sun step is not
+        terrainValid = lo.valid && lo.drawnAngle == lo.angle;
+        float t = (float) ((exact - a0) / TERRAIN_STEP);
+        terrainBlend = hi.valid && hi.drawnAngle == hi.angle ? Math.max(0f, Math.min(1f, t)) : 0f;
+    }
+
+    private static void drawTerrainMap(TerrainMap m, CameraRenderState main, Vec3 cam, GpuDevice device,
+                                       CommandEncoder encoder) {
+        double angle = m.angle;
         double sx = Math.cos(angle), sy = Math.sin(angle);
         Matrix4f view = new Matrix4f().lookAlong((float) -sx, (float) -sy, 0f, 0f, 0f, 1f);
         Vector4f right = view.getRow(0, new Vector4f()), up = view.getRow(1, new Vector4f()),
@@ -597,16 +651,16 @@ public final class PlayerShadows {
         frustum.prepare(sunPos.x, sunPos.y, sunPos.z);
         c.cullFrustum = frustum;
 
-        if (tColor == null) {
+        if (m.color == null) {
             int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
-            tColor = device.createTexture("quasium_terrain_shadow_color", usage, GpuFormat.RGBA8_UNORM,
+            m.color = device.createTexture("quasium_terrain_shadow_color", usage, GpuFormat.RGBA8_UNORM,
                     TERRAIN_SIZE, TERRAIN_SIZE, 1, 1);
-            tDepth = device.createTexture("quasium_terrain_shadow_depth", usage, GpuFormat.D32_FLOAT,
+            m.depth = device.createTexture("quasium_terrain_shadow_depth", usage, GpuFormat.D32_FLOAT,
                     TERRAIN_SIZE, TERRAIN_SIZE, 1, 1);
-            tColorView = device.createTextureView(tColor);
-            tDepthView = device.createTextureView(tDepth);
+            m.colorView = device.createTextureView(m.color);
+            m.depthView = device.createTextureView(m.depth);
         }
-        encoder.clearColorAndDepthTextures(tColor, new Vector4f(0f, 0f, 0f, 0f), tDepth, 0.0);
+        encoder.clearColorAndDepthTextures(m.color, new Vector4f(0f, 0f, 0f, 0f), m.depth, 0.0);
         GpuBufferSlice projSlice;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer pb = stack.calloc(64);
@@ -619,20 +673,17 @@ public final class PlayerShadows {
         try {
             RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
             modelView.set(view);
-            drawTerrain(c, tColorView, tDepthView, TERRAIN_SIZE);
+            drawTerrain(c, m.colorView, m.depthView, TERRAIN_SIZE);
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
-        terrainView = view;
-        terrainProj = proj;
-        terrainSunPos = sunPos;
-        terrainAround = cam;
-        terrainAngle = angle;
-        terrainLevel = level;
-        terrainVersion = blocks.version();
-        terrainTime = now;
-        terrainValid = drawTerrainMethod != null;
+        m.view = view;
+        m.proj = proj;
+        m.sunPos = sunPos;
+        m.valid = drawTerrainMethod != null;
+        m.drawnAngle = angle;
+        m.dirty = false;
         terrainRedraws++;
     }
 
@@ -788,6 +839,7 @@ public final class PlayerShadows {
                         .withUniform("ShadowDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("ShadowUniforms", UniformType.UNIFORM_BUFFER)
                         .withUniform("TerrainDepth", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("TerrainDepth2", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("PlayerData", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("PlayerDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("BlockSolid", UniformType.UNIFORM_BUFFER)

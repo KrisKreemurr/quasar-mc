@@ -7,7 +7,8 @@
 
 uniform sampler2D MainDepth;
 uniform sampler2D ShadowDepth;   // players, redrawn every frame
-uniform sampler2D TerrainDepth;  // terrain, cached (redrawn on sun steps / movement / block changes)
+uniform sampler2D TerrainDepth;  // terrain, cached at the sun step below the real sun angle
+uniform sampler2D TerrainDepth2; // terrain, cached at the sun step above (blended in by uTerrainParams.w)
 uniform sampler2D PlayerData;  // players: camera-relative skin-pixel centre (xyz) + packed true normal (w, 0 = none)
 uniform sampler2D PlayerDepth; // the depth those players were drawn at
 
@@ -22,7 +23,9 @@ layout(std140) uniform ShadowUniforms
     vec4 uMap;            // xyz = camera's block corner relative to the block map origin, w = block shadows on
     vec4 uMap2;           // x = highest map row with anything that blocks sunlight (-1 = none)
     mat4 uTerrainViewProj; // camera-relative world -> cached terrain map clip space
-    vec4 uTerrainParams;   // x = 1 / terrain map size, y = terrain map valid, z = terrain normal offset (blocks)
+    vec4 uTerrainParams;   // x = 1 / terrain map size, y = terrain map valid, z = terrain normal offset (blocks),
+                           // w = blend towards the next sun step's map (0 = first map only)
+    mat4 uTerrainViewProj2; // camera-relative world -> the next sun step's terrain map clip space
 };
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
@@ -90,9 +93,9 @@ float skyShadowFactor(vec3 pos)
 }
 
 // fraction of a 2x2 neighbourhood of the cached terrain map that is in shadow (same filter as the hard player style)
-float terrainCoverage(vec3 pos)
+float terrainMapCoverage(sampler2D map, mat4 viewProj, vec3 pos)
 {
-    vec4 sc = uTerrainViewProj * vec4(pos, 1.0);
+    vec4 sc = viewProj * vec4(pos, 1.0);
     vec3 sn = sc.xyz / sc.w;
     if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) return 0.0;
     vec2 uv = 0.5 + 0.5 * sn.xy * gFlip;
@@ -101,9 +104,17 @@ float terrainCoverage(vec3 pos)
     float hits = 0.0;
     for (int i = 0; i < 4; i++) {
         vec2 o = vec2((i & 1) == 0 ? -0.5 : 0.5, (i & 2) == 0 ? -0.5 : 0.5) * t;
-        hits += textureLod(TerrainDepth, uv + o, 0.0).r > ref ? 1.0 : 0.0;
+        hits += textureLod(map, uv + o, 0.0).r > ref ? 1.0 : 0.0;
     }
     return hits * 0.25;
+}
+
+// the two sun-step maps blended by where the sun is between them: shadows glide instead of snapping each step
+float terrainCoverage(vec3 pos)
+{
+    float a = terrainMapCoverage(TerrainDepth, uTerrainViewProj, pos);
+    if (uTerrainParams.w <= 0.0) return a;
+    return mix(a, terrainMapCoverage(TerrainDepth2, uTerrainViewProj2, pos), uTerrainParams.w);
 }
 
 bool inShadow(vec3 pos)
