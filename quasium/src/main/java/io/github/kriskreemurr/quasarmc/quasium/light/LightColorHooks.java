@@ -22,6 +22,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class LightColorHooks {
     private static final Map<String, Map<Long, float[]>> BY_DIMENSION = new ConcurrentHashMap<>();
     private static volatile boolean any;
+    // positions changed since the last flush, with the colour they had then (NONE = no colour): a clear followed by
+    // the same set (a mod re-sending its colours) redraws nothing
+    private static final float[] NONE = new float[0];
+    private static final Map<Long, float[]> TOUCHED = new java.util.HashMap<>();
+    private static String touchedDimension;
     // F3: what arrived and what the light builds found
     private static final java.util.concurrent.atomic.LongAdder SETS = new java.util.concurrent.atomic.LongAdder(),
             HITS = new java.util.concurrent.atomic.LongAdder(), MISSES = new java.util.concurrent.atomic.LongAdder();
@@ -43,21 +48,46 @@ public final class LightColorHooks {
         Map<Long, float[]> map = BY_DIMENSION.computeIfAbsent(dimension, k -> new ConcurrentHashMap<>());
         float[] old = map.put(pos, c);
         any = true;
-        if (old == null || Math.abs(old[0] - c[0]) + Math.abs(old[1] - c[1]) + Math.abs(old[2] - c[2]) > 1e-3f) {
-            redraw(dimension, pos);
-        }
+        touch(dimension, pos, old);
     }
 
     /** Forgets the light at a block (the table's colour applies again). */
     public static void clear(String dimension, long pos) {
         Map<Long, float[]> map = BY_DIMENSION.get(dimension);
-        if (map != null && map.remove(pos) != null) redraw(dimension, pos);
+        if (map == null) return;
+        float[] old = map.remove(pos);
+        if (old != null) touch(dimension, pos, old);
+    }
+
+    private static void touch(String dimension, long pos, float[] old) {
+        if (touchedDimension != null && !touchedDimension.equals(dimension)) flush();
+        touchedDimension = dimension;
+        TOUCHED.putIfAbsent(pos, old == null ? NONE : old);
+    }
+
+    /** Once per client tick: redraw only the spots whose colour really changed since the last flush. */
+    public static void flush() {
+        if (TOUCHED.isEmpty()) return;
+        Map<Long, float[]> map = touchedDimension == null ? null : BY_DIMENSION.get(touchedDimension);
+        for (Map.Entry<Long, float[]> e : TOUCHED.entrySet()) {
+            float[] before = e.getValue() == NONE ? null : e.getValue();
+            float[] now = map == null ? null : map.get(e.getKey());
+            if (!same(before, now)) redraw(touchedDimension, e.getKey());
+        }
+        TOUCHED.clear();
+    }
+
+    private static boolean same(float[] a, float[] b) {
+        if (a == null || b == null) return a == b;
+        return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 1e-3f;
     }
 
     /** Forgets everything in a dimension (or all, with null): leaving a world. */
     public static void clearAll(String dimension) {
         if (dimension == null) BY_DIMENSION.clear();
         else BY_DIMENSION.remove(dimension);
+        TOUCHED.clear();
+        touchedDimension = null;
     }
 
     private static volatile long lastLightMiss = Long.MIN_VALUE;
