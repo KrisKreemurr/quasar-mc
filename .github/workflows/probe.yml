@@ -14,9 +14,5 @@ jobs:
         run: |
           set +e
           MC=$(find unbound/build quasium/build ~/.gradle -name 'minecraft-patched-*.jar' 2>/dev/null | head -1)
-          NF=$(find ~/.gradle -name 'neoforge-26.3*-userdev.jar' | head -1)
-          CP="$MC:$NF"
-          for j in "$NF" "$MC"; do echo "--- $j"; unzip -l "$j" | grep -i "datamaps\|data_maps\|oxidiz\|waxab" | head -20; done
-          for c in net.neoforged.neoforge.registries.datamaps.builtin.Oxidizable net.neoforged.neoforge.registries.datamaps.builtin.Waxable net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps; do echo "=== $c"; javap -p -cp "$CP" $c 2>&1 | head -40; done
-          echo "=== WeatheringCopper"; javap -c -p -cp "$CP" net.minecraft.world.level.block.WeatheringCopper 2>&1 | grep -i "DataMap\|getNext\|invoke" | head -20
-          echo "=== HoneycombItem"; javap -c -p -cp "$CP" net.minecraft.world.item.HoneycombItem 2>&1 | grep -i "DataMap\|getWaxed\|invoke" | head -20
+          mkdir x; cd x; unzip -q "../$MC" 'assets/minecraft/blockstates/glass_pane.json' 'assets/minecraft/models/block/glass_pane*' 'assets/minecraft/models/block/template_glass_pane*' 'assets/minecraft/items/glass_pane.json' 'assets/minecraft/models/item/glass_pane.json'; cd ..
+          for f in $(find x -type f | sort); do echo "=== $f"; tr -d ' \n' < "$f"; echo; done
