@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "gold_grate_pane",
+  "key": {
+    "#": "quasarmc_unbound:gold_grate"
+  },
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "result": {
+    "count": 16,
+    "id": "quasarmc_unbound:gold_grate_pane"
+  }
+}

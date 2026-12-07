@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "quasarmc_unbound:gold_grate_pane"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "quasarmc_unbound:blocks/gold_grate_pane"
+}

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "quasarmc_unbound:gold_grate",
+    "quasarmc_unbound:iron_grate",
+    "quasarmc_unbound:gold_grate_pane",
+    "quasarmc_unbound:iron_grate_pane"
+  ]
+}
