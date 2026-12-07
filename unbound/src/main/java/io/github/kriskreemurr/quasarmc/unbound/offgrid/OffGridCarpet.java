@@ -57,15 +57,16 @@ public class OffGridCarpet extends Entity {
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
         super.onSyncedDataUpdated(accessor);
-        if (YAW.equals(accessor)) this.setBoundingBox(this.makeBoundingBox(this.position()));
+        if (YAW.equals(accessor) || BLOCK.equals(accessor)) this.setBoundingBox(this.makeBoundingBox(this.position()));
     }
 
     /** the box around the turned square (for clicking and culling) */
     @Override
     protected AABB makeBoundingBox(Vec3 p) {
-        double r = Math.toRadians(this.yaw());
-        double half = OffGrid.HALF * (Math.abs(Math.cos(r)) + Math.abs(Math.sin(r)));
-        return new AABB(p.x - half, p.y, p.z - half, p.x + half, p.y + OffGrid.HEIGHT, p.z + half);
+        double[] d = OffGrid.dims(this.carpet());
+        double r = Math.toRadians(this.yaw()), c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r));
+        double hx = d[0] * c + d[1] * s, hz = d[0] * s + d[1] * c;
+        return new AABB(p.x - hx, p.y, p.z - hz, p.x + hx, p.y + d[2], p.z + hz);
     }
 
     /**

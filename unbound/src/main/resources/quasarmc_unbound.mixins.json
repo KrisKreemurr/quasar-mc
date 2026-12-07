@@ -13,7 +13,9 @@
     "TwoHandOffhandSlotMixin",
     "OffGridCarpetCollisionMixin",
     "OffGridCarpetStepMixin",
-    "SleepStatusNoSkipMixin"
+    "SleepStatusNoSkipMixin",
+    "OffGridBedSleepMixin",
+    "OffGridBedRespawnMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -24,6 +26,9 @@
     "client.TwoHandFirstPersonStateMixin",
     "client.TwoHandFirstPersonRendererMixin",
     "client.TwoHandAvatarStateMixin",
-    "client.TwoHandItemLayerMixin"
+    "client.TwoHandItemLayerMixin",
+    "client.OffGridSleeperStateMixin",
+    "client.OffGridSleeperRendererMixin",
+    "client.OffGridSleeperCameraMixin"
   ]
 }

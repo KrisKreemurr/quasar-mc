@@ -39,6 +39,10 @@ public class OffGridCarpetRenderer extends EntityRenderer<OffGridCarpet, OffGrid
 
     public static class State extends EntityRenderState {
         final InWorld block = new InWorld();
+        /** second half of a two-block piece (a bed's head), or unused */
+        final InWorld block2 = new InWorld();
+        boolean twoParts;
+        float v1, v2;
         public float yaw;
     }
 
@@ -51,25 +55,44 @@ public class OffGridCarpetRenderer extends EntityRenderer<OffGridCarpet, OffGrid
     public void extractRenderState(OffGridCarpet e, State s, float partialTick) {
         super.extractRenderState(e, s, partialTick);
         BlockPos pos = BlockPos.containing(e.getX(), e.getY() + 1e-3, e.getZ());
-        s.block.randomSeedPos = pos;
-        s.block.blockPos = pos;
-        s.block.blockState = e.carpet();
-        if (e.level() instanceof ClientLevel level) {
-            s.block.level = level;
-            s.block.biome = level.getBiome(pos);
-            s.block.cardinalLighting = level.cardinalLighting();
-            s.block.lightEngine = level.getLightEngine();
+        var parts = io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGrid.parts(e.carpet());
+        fill(s.block, parts.get(0).state(), pos, e);
+        s.v1 = (float) parts.get(0).v();
+        s.twoParts = parts.size() > 1;
+        if (s.twoParts) {
+            fill(s.block2, parts.get(1).state(), pos, e);
+            s.v2 = (float) parts.get(1).v();
         }
         s.yaw = e.yaw();
         if (e.ghost) s.outlineColor = e.ghostValid ? VALID : INVALID;
+    }
+
+    private static void fill(InWorld b, BlockState state, BlockPos pos, OffGridCarpet e) {
+        b.randomSeedPos = pos;
+        b.blockPos = pos;
+        b.blockState = state;
+        if (e.level() instanceof ClientLevel level) {
+            b.level = level;
+            b.biome = level.getBiome(pos);
+            b.cardinalLighting = level.cardinalLighting();
+            b.lightEngine = level.getLightEngine();
+        }
     }
 
     @Override
     public void submit(State s, PoseStack pose, SubmitNodeCollector out, CameraRenderState camera) {
         pose.pushPose();
         pose.rotate(Axis.YP.rotationDegrees(s.yaw));
-        pose.translate(-0.5f, 0f, -0.5f);
+        pose.pushPose();
+        pose.translate(-0.5f, 0f, -0.5f + s.v1);
         out.submitMovingBlock(pose, s.block, s.outlineColor);
+        pose.popPose();
+        if (s.twoParts) {
+            pose.pushPose();
+            pose.translate(-0.5f, 0f, -0.5f + s.v2);
+            out.submitMovingBlock(pose, s.block2, s.outlineColor);
+            pose.popPose();
+        }
         pose.popPose();
         super.submit(s, pose, out, camera);
     }

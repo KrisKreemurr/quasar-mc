@@ -171,6 +171,8 @@ public final class OffGridClient {
         if (!(hit instanceof BlockHitResult bhr) || hit.getType() != HitResult.Type.BLOCK || bhr.getDirection() != Direction.UP) return false;
         double hx = bhr.getLocation().x, hz = bhr.getLocation().z;
         gy = bhr.getLocation().y;
+        // furniture (beds) goes on top of an off-grid rug where you aim
+        if (OffGrid.isBedItem(mc.player.getMainHandItem()) && rugUnder(mc.level, hx, gy, hz)) gy += 1.0 / 16.0;
         gyaw = yaw;
         snapped = false;
         OffGridPiece near = FREE.isDown() ? null : nearest(mc.level, hx, gy, hz);
@@ -188,6 +190,18 @@ public final class OffGridClient {
         gx = OffGrid.snap(hx);
         gz = OffGrid.snap(hz);
         return true;
+    }
+
+    /** an off-grid carpet lies at this height under (x, z) */
+    private static boolean rugUnder(ClientLevel level, double x, double y, double z) {
+        boolean[] hit = {false};
+        OffGrid.forPieces(level, x - 1.5, z - 1.5, x + 1.5, z + 1.5, p -> {
+            if (hit[0] || OffGrid.isBed(p.state()) || Math.abs(p.y() - y) > 0.01) return;
+            double[] a = OffGrid.axes(p.yaw());
+            double dx = x - p.x(), dz = z - p.z();
+            if (Math.abs(dx * a[0] + dz * a[1]) <= 0.5 && Math.abs(dx * a[2] + dz * a[3]) <= 0.5) hit[0] = true;
+        });
+        return hit[0];
     }
 
     /** a local offset close to a whole number of carpets (flush or in line) becomes exactly that */
@@ -259,11 +273,12 @@ public final class OffGridClient {
             level.addEntity(ghost);
         }
         ItemStack held = mc.player.getMainHandItem();
-        ghost.setCarpet(((BlockItem) held.getItem()).getBlock().defaultBlockState());
+        net.minecraft.world.level.block.state.BlockState piece = ((BlockItem) held.getItem()).getBlock().defaultBlockState();
+        ghost.setCarpet(piece);
         ghost.setPos(gx, gy, gz);
         ghost.setYaw(gyaw);
         ghost.setOldPosAndRot();
-        why = OffGrid.check(level, gx, gy, gz, gyaw);
+        why = OffGrid.check(level, gx, gy, gz, gyaw, piece);
         ghost.ghostValid = why == null;
     }
 
@@ -272,17 +287,29 @@ public final class OffGridClient {
         ghost = null;
     }
 
-    /** right-click in off-grid mode with a carpet: place it off-grid (or nothing), never on the grid */
+    /**
+     * Right-click in off-grid mode with a carpet or bed: place it off-grid (or nothing), never on the grid. Otherwise,
+     * right-clicking an off-grid bed in front of whatever else you aim at: sleep in it.
+     */
     private static void onUse(InputEvent.InteractionKeyMappingTriggered e) {
         Minecraft mc = Minecraft.getInstance();
-        if (!e.isUseItem() || e.getHand() != InteractionHand.MAIN_HAND || mc.player == null || !active(mc)) return;
+        if (!e.isUseItem() || e.getHand() != InteractionHand.MAIN_HAND || mc.player == null) return;
+        if (!active(mc)) {
+            OffGridPiece p = aimedPiece(mc);
+            if (p != null && OffGrid.isBed(p.state()) && !mc.player.isSpectator()) {
+                ClientPacketDistributor.sendToServer(new io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridUsePayload(p.x(), p.y(), p.z()));
+                e.setSwingHand(true);
+                e.setCanceled(true);
+            }
+            return;
+        }
         e.setCanceled(true);
         if (ghost != null && ghost.ghostValid) {
             ClientPacketDistributor.sendToServer(new OffGridPlacePayload(gx, gy, gz, gyaw));
             e.setSwingHand(true);
         } else {
             e.setSwingHand(false);
-            String why = ghost == null ? "aim at the top of a block" : OffGrid.check(mc.level, gx, gy, gz, gyaw);
+            String why = ghost == null ? "aim at the top of a block" : OffGridClient.why;
             if (why != null) say(mc, "Can't place: " + why);
         }
     }

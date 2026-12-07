@@ -35,7 +35,7 @@ import org.joml.Vector3fc;
 final class OffGridMesher {
     private OffGridMesher() {}
 
-    private record Prepared(OffGridPiece piece, BlockStateModel model) {}
+    private record Prepared(OffGridPiece piece, List<OffGrid.Part> parts, List<BlockStateModel> models) {}
 
     /** main thread, when a section is about to be rebuilt: pick its pieces and add a renderer for the build thread */
     static void onSectionRebuild(AddSectionGeometryEvent e) {
@@ -50,7 +50,11 @@ final class OffGridMesher {
         List<Prepared> mine = new ArrayList<>();
         int sy = origin.getY() >> 4;
         for (OffGridPiece p : data.pieces()) {
-            if (p.cell().getY() >> 4 == sy) mine.add(new Prepared(p, models.get(p.state())));
+            if (p.cell().getY() >> 4 != sy) continue;
+            List<OffGrid.Part> parts = OffGrid.parts(p.state());
+            List<BlockStateModel> ms = new ArrayList<>();
+            for (OffGrid.Part part : parts) ms.add(models.get(part.state()));
+            mine.add(new Prepared(p, parts, ms));
         }
         if (mine.isEmpty()) return;
         boolean ao = mc.options.ambientOcclusion().get();
@@ -93,12 +97,21 @@ final class OffGridMesher {
         return ((int) Math.round(block / wsum) & 0xFFFF) | ((int) Math.round(sky / wsum) << 16);
     }
 
-    /** build thread */
+    /** build thread: every part of the piece (a bed: foot and head) */
     private static void mesh(AddSectionGeometryEvent.SectionRenderingContext ctx, ModelBlockRenderer renderer, BlockPos origin, Prepared pr) {
         OffGridPiece p = pr.piece();
-        BlockPos cell = p.cell();
-        float cx = (float) (p.x() - origin.getX()), cy = (float) (p.y() - origin.getY()), cz = (float) (p.z() - origin.getZ());
         double[] a = OffGrid.axes(p.yaw());
+        for (int i = 0; i < pr.parts().size(); i++) {
+            OffGrid.Part part = pr.parts().get(i);
+            double px = p.x() + part.u() * a[0] + part.v() * a[2], pz = p.z() + part.u() * a[1] + part.v() * a[3];
+            meshPart(ctx, renderer, origin, p, part.state(), pr.models().get(i), px, pz, a);
+        }
+    }
+
+    private static void meshPart(AddSectionGeometryEvent.SectionRenderingContext ctx, ModelBlockRenderer renderer, BlockPos origin,
+                                 OffGridPiece p, BlockState state, BlockStateModel model, double px, double pz, double[] a) {
+        BlockPos cell = BlockPos.containing(px, p.y() + 1e-4, pz);
+        float cx = (float) (px - origin.getX()), cy = (float) (p.y() - origin.getY()), cz = (float) (pz - origin.getZ());
         float ux = (float) a[0], uz = (float) a[1], vx = (float) a[2], vz = (float) a[3];
         BlockQuadOutput out = (x, y, z, quad, instance) -> {
             VertexConsumer buf = ctx.getOrCreateChunkBuffer(quad.materialInfo().layer());
@@ -118,6 +131,6 @@ final class OffGridMesher {
                         light, nx, n.y(), nz);
             }
         };
-        renderer.tesselateBlock(out, 0f, 0f, 0f, ctx.getRegion(), cell, p.state(), pr.model(), p.state().getSeed(cell));
+        renderer.tesselateBlock(out, 0f, 0f, 0f, ctx.getRegion(), cell, state, model, state.getSeed(cell));
     }
 }

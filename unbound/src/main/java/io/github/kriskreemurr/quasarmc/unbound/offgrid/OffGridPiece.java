@@ -28,9 +28,10 @@ public record OffGridPiece(BlockState state, double x, double y, double z, float
 
     /** box around the turned square */
     public AABB box() {
-        double r = Math.toRadians(yaw);
-        double half = OffGrid.HALF * (Math.abs(Math.cos(r)) + Math.abs(Math.sin(r)));
-        return new AABB(x - half, y, z - half, x + half, y + OffGrid.HEIGHT, z + half);
+        double[] d = OffGrid.dims(state);
+        double r = Math.toRadians(yaw), c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r));
+        double hx = d[0] * c + d[1] * s, hz = d[0] * s + d[1] * c;
+        return new AABB(x - hx, y, z - hz, x + hx, y + d[2], z + hz);
     }
 
     /** same spot (for finding it again from a network message) */

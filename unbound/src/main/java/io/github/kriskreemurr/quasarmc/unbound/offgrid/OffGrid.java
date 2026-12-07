@@ -27,6 +27,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.CarpetBlock;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -64,6 +65,31 @@ public final class OffGrid {
 
     /** a carpet is 1x1 blocks and 1 pixel tall */
     static final double HALF = 0.5, HEIGHT = 1.0 / 16.0;
+    /** a bed: 1 block wide (local x), 2 long (local z, head towards +z), 9 pixels tall */
+    static final double BED_HALF_LEN = 1.0, BED_HEIGHT = 9.0 / 16.0;
+
+    /** footprint and height of a piece: {half width (local x), half length (local z), height} */
+    public static double[] dims(BlockState state) {
+        if (state.getBlock() instanceof BedBlock) return new double[] {HALF, BED_HALF_LEN, BED_HEIGHT};
+        return new double[] {HALF, HALF, HEIGHT};
+    }
+
+    public static boolean isBed(BlockState state) {
+        return state.getBlock() instanceof BedBlock;
+    }
+
+    /** one block model a piece is drawn from, at a local offset from the piece's centre (u = width, v = length) */
+    public record Part(BlockState state, double u, double v) {}
+
+    /** the block models a piece is drawn from: a bed is its foot and head halves (head towards +v) */
+    public static List<Part> parts(BlockState state) {
+        if (state.getBlock() instanceof BedBlock) {
+            BlockState base = state.setValue(BedBlock.FACING, Direction.SOUTH).setValue(BedBlock.OCCUPIED, false);
+            return List.of(new Part(base.setValue(BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.FOOT), 0, -0.5),
+                    new Part(base.setValue(BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD), 0, 0.5));
+        }
+        return List.of(new Part(state, 0, 0));
+    }
     /** touching is fine, overlapping by more than this isn't */
     static final double EPS = 1e-3;
 
@@ -100,6 +126,8 @@ public final class OffGrid {
                     (p, ctx) -> place((ServerPlayer) ctx.player(), p))
                 .playToServer(OffGridBreakPayload.TYPE, OffGridBreakPayload.STREAM_CODEC,
                     (p, ctx) -> breakAt((ServerPlayer) ctx.player(), p))
+                .playToServer(OffGridUsePayload.TYPE, OffGridUsePayload.STREAM_CODEC,
+                    (p, ctx) -> OffGridBeds.use((ServerPlayer) ctx.player(), p))
                 .playToClient(OffGridSyncPayload.TYPE, OffGridSyncPayload.STREAM_CODEC,
                     (p, ctx) -> receive(ctx.player().level(), p.cx(), p.cz(), new OffGridChunkData(p.pieces()))));
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, e -> {
@@ -183,10 +211,15 @@ public final class OffGrid {
         return stack.getItem() instanceof BlockItem bi && bi.getBlock() instanceof CarpetBlock;
     }
 
-    /** an item that can be placed off-grid (only carpets so far; furniture later). The off-grid keys and hints only
-     *  exist while you hold one. */
+    /** a bed that can go off-grid */
+    public static boolean isBedItem(ItemStack stack) {
+        return stack.getItem() instanceof BlockItem bi && bi.getBlock() instanceof BedBlock;
+    }
+
+    /** an item that can be placed off-grid (carpets and beds so far). The off-grid keys and hints only exist while
+     *  you hold one. */
     public static boolean canGoOffGrid(ItemStack stack) {
-        return isCarpet(stack);
+        return isCarpet(stack) || isBedItem(stack);
     }
 
     /** to the 1-pixel grid */
@@ -200,28 +233,25 @@ public final class OffGrid {
         return new double[] {c, -s, s, c}; // u = (c, -s), v = (s, c)
     }
 
-    /** two squares (centres, yaws, half sizes) overlap by more than touching (separating axis test) */
-    static boolean overlap(double ax, double az, double ayaw, double ah, double bx, double bz, double byaw, double bh) {
+    /** two turned rectangles (centres, yaws, half sizes along their own u / v) overlap by more than touching
+     *  (separating axis test) */
+    static boolean overlap(double ax, double az, double ayaw, double ahu, double ahv,
+                           double bx, double bz, double byaw, double bhu, double bhv) {
         double[] a = axes(ayaw), b = axes(byaw);
         double dx = bx - ax, dz = bz - az;
         double[][] tests = {{a[0], a[1]}, {a[2], a[3]}, {b[0], b[1]}, {b[2], b[3]}};
         for (double[] t : tests) {
-            double ra = ah * (Math.abs(t[0] * a[0] + t[1] * a[1]) + Math.abs(t[0] * a[2] + t[1] * a[3]));
-            double rb = bh * (Math.abs(t[0] * b[0] + t[1] * b[1]) + Math.abs(t[0] * b[2] + t[1] * b[3]));
+            double ra = ahu * Math.abs(t[0] * a[0] + t[1] * a[1]) + ahv * Math.abs(t[0] * a[2] + t[1] * a[3]);
+            double rb = bhu * Math.abs(t[0] * b[0] + t[1] * b[1]) + bhv * Math.abs(t[0] * b[2] + t[1] * b[3]);
             if (Math.abs(t[0] * dx + t[1] * dz) >= ra + rb - EPS) return false;
         }
         return true;
     }
 
-    /** the carpet's turned square overlaps a grid-aligned rectangle (centre, half sizes) */
-    static boolean overlapRect(double ax, double az, double ayaw, double bx, double bz, double bhx, double bhz) {
-        double[] a = axes(ayaw);
-        double dx = bx - ax, dz = bz - az;
-        if (Math.abs(dx) >= bhx + HALF * (Math.abs(a[0]) + Math.abs(a[2]))) return false;
-        if (Math.abs(dz) >= bhz + HALF * (Math.abs(a[1]) + Math.abs(a[3]))) return false;
-        if (Math.abs(dx * a[0] + dz * a[1]) >= HALF + bhx * Math.abs(a[0]) + bhz * Math.abs(a[1])) return false;
-        if (Math.abs(dx * a[2] + dz * a[3]) >= HALF + bhx * Math.abs(a[2]) + bhz * Math.abs(a[3])) return false;
-        return true;
+    /** a piece's turned rectangle overlaps a grid-aligned rectangle (centre, half sizes) */
+    static boolean overlapRect(OffGridPiece p, double bx, double bz, double bhx, double bhz) {
+        double[] d = dims(p.state());
+        return overlap(p.x(), p.z(), p.yaw(), d[0], d[1], bx, bz, 0, bhx, bhz);
     }
 
     /**
@@ -233,7 +263,8 @@ public final class OffGrid {
         double ox = from.x - p.x(), oz = from.z - p.z();
         double[] o = {ox * a[0] + oz * a[1], from.y - p.y(), ox * a[2] + oz * a[3]};
         double[] d = {dir.x * a[0] + dir.z * a[1], dir.y, dir.x * a[2] + dir.z * a[3]};
-        double[] lo = {-HALF, 0, -HALF}, hi = {HALF, HEIGHT, HALF};
+        double[] dm = dims(p.state());
+        double[] lo = {-dm[0], 0, -dm[1]}, hi = {dm[0], dm[2], dm[1]};
         double t0 = 0, t1 = Double.MAX_VALUE;
         for (int i = 0; i < 3; i++) {
             if (Math.abs(d[i]) < 1e-12) {
@@ -253,7 +284,7 @@ public final class OffGrid {
         Vec3 to = from.add(dir.scale(maxDist));
         double[] best = {maxDist};
         OffGridPiece[] hit = {null};
-        forPieces(level, Math.min(from.x, to.x) - 1, Math.min(from.z, to.z) - 1, Math.max(from.x, to.x) + 1, Math.max(from.z, to.z) + 1, p -> {
+        forPieces(level, Math.min(from.x, to.x) - 2, Math.min(from.z, to.z) - 2, Math.max(from.x, to.x) + 2, Math.max(from.z, to.z) + 2, p -> {
             double t = rayHit(p, from, dir);
             if (t >= 0 && t < best[0]) {
                 best[0] = t;
@@ -273,40 +304,71 @@ public final class OffGrid {
         return pos.getY() + shape.max(Direction.Axis.Y);
     }
 
-    /** lies on something: the centre and at least 2 of 4 points near the corners are on a surface at this height */
-    static boolean supported(Level level, double x, double y, double z, float yaw) {
-        if (!(Math.abs(floorAt(level, x, y, z) - y) < EPS)) return false;
+    /** an off-grid carpet whose top is at this height covers (x, z): furniture can stand on rugs */
+    private static boolean carpetTopAt(Level level, double x, double y, double z) {
+        boolean[] hit = {false};
+        forPieces(level, x - 1.5, z - 1.5, x + 1.5, z + 1.5, p -> {
+            if (hit[0] || isBed(p.state()) || Math.abs(p.y() + HEIGHT - y) > EPS) return;
+            double[] a = axes(p.yaw());
+            double dx = x - p.x(), dz = z - p.z();
+            if (Math.abs(dx * a[0] + dz * a[1]) <= HALF + EPS && Math.abs(dx * a[2] + dz * a[3]) <= HALF + EPS) hit[0] = true;
+        });
+        return hit[0];
+    }
+
+    private static boolean onSurface(Level level, double x, double y, double z, boolean rugs) {
+        return Math.abs(floorAt(level, x, y, z) - y) < EPS || (rugs && carpetTopAt(level, x, y, z));
+    }
+
+    /**
+     * Lies on something: the centre and at least 2 of 4 points near the corners are on a surface at this height.
+     * Beds also stand on off-grid carpets (rugs).
+     */
+    static boolean supported(Level level, double x, double y, double z, float yaw, BlockState state) {
+        boolean rugs = isBed(state);
+        double[] d = dims(state);
+        if (!onSurface(level, x, y, z, rugs)) return false;
         double[] a = axes(yaw);
-        double k = 0.35;
+        double ku = d[0] - 0.15, kv = d[1] - 0.15;
         int ok = 0;
         for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) {
-            double px = x + k * (i * a[0] + j * a[2]), pz = z + k * (i * a[1] + j * a[3]);
-            if (Math.abs(floorAt(level, px, y, pz) - y) < EPS) ok++;
+            double px = x + i * ku * a[0] + j * kv * a[2], pz = z + i * ku * a[1] + j * kv * a[3];
+            if (onSurface(level, px, y, pz, rugs)) ok++;
         }
         return ok >= 2;
     }
 
-    /** null if a carpet can go here, else a short reason (shown by the preview) */
-    public static @Nullable String check(Level level, double x, double y, double z, float yaw) {
-        if (!supported(level, x, y, z, yaw)) return "nothing under it";
-        double reach = HALF * Math.sqrt(2) + EPS;
-        // blocks it would sit inside: any solid shape reaching above the carpet's bottom, or a grid carpet
-        int y0 = (int) Math.floor(y + 1e-4);
-        for (int bx = (int) Math.floor(x - reach); bx <= (int) Math.floor(x + reach); bx++) {
-            for (int bz = (int) Math.floor(z - reach); bz <= (int) Math.floor(z + reach); bz++) {
-                if (!overlap(x, z, yaw, HALF, bx + 0.5, bz + 0.5, 0, 0.5)) continue;
-                BlockPos pos = new BlockPos(bx, y0, bz);
-                BlockState state = level.getBlockState(pos);
-                if (state.getBlock() instanceof CarpetBlock) return "a carpet is there";
-                VoxelShape shape = state.getCollisionShape(level, pos, CollisionContext.empty());
-                if (!shape.isEmpty() && y0 + shape.max(Direction.Axis.Y) > y + EPS) return "something is in the way";
+    /** null if this piece can go here, else a short reason (shown by the preview) */
+    public static @Nullable String check(Level level, double x, double y, double z, float yaw, BlockState piece) {
+        if (!supported(level, x, y, z, yaw, piece)) return "nothing under it";
+        double[] d = dims(piece);
+        double reach = Math.sqrt(d[0] * d[0] + d[1] * d[1]) + EPS;
+        double top = y + d[2];
+        // blocks it would sit inside: any solid shape reaching into its height, or a grid carpet
+        int y0 = (int) Math.floor(y + 1e-4), y1 = (int) Math.floor(top - 1e-4);
+        for (int by = y0; by <= y1; by++) {
+            for (int bx = (int) Math.floor(x - reach); bx <= (int) Math.floor(x + reach); bx++) {
+                for (int bz = (int) Math.floor(z - reach); bz <= (int) Math.floor(z + reach); bz++) {
+                    if (!overlap(x, z, yaw, d[0], d[1], bx + 0.5, bz + 0.5, 0, 0.5, 0.5)) continue;
+                    BlockPos pos = new BlockPos(bx, by, bz);
+                    BlockState state = level.getBlockState(pos);
+                    if (by == y0 && state.getBlock() instanceof CarpetBlock) return "a carpet is there";
+                    VoxelShape shape = state.getCollisionShape(level, pos, CollisionContext.empty());
+                    if (shape.isEmpty()) continue;
+                    double lo = by + shape.min(Direction.Axis.Y), hi = by + shape.max(Direction.Axis.Y);
+                    if (hi > y + EPS && lo < top - EPS) return "something is in the way";
+                }
             }
         }
-        // other off-grid carpets at the same height
+        // other off-grid pieces whose height range meets this one's
         String[] why = {null};
-        forPieces(level, x - 1.5, z - 1.5, x + 1.5, z + 1.5, p -> {
-            if (why[0] == null && Math.abs(p.y() - y) < 0.01 && overlap(x, z, yaw, HALF, p.x(), p.z(), p.yaw(), HALF)) {
-                why[0] = "overlaps another carpet";
+        double search = reach + 1.5;
+        forPieces(level, x - search, z - search, x + search, z + search, p -> {
+            if (why[0] != null) return;
+            double[] pd = dims(p.state());
+            if (p.y() + pd[2] <= y + EPS || p.y() >= top - EPS) return;
+            if (overlap(x, z, yaw, d[0], d[1], p.x(), p.z(), p.yaw(), pd[0], pd[1])) {
+                why[0] = isBed(p.state()) ? "overlaps a bed" : "overlaps a carpet";
             }
         });
         return why[0];
@@ -368,7 +430,7 @@ public final class OffGrid {
             OffGridChunkData d = data(level, ChunkPos.getX(key), ChunkPos.getZ(key));
             if (d == null) continue;
             for (OffGridPiece p : d.pieces()) {
-                if (!supported(level, p.x(), p.y(), p.z(), p.yaw())) remove(level, p, true);
+                if (!supported(level, p.x(), p.y(), p.z(), p.yaw(), p.state())) remove(level, p, true);
             }
         }
     }
@@ -376,7 +438,7 @@ public final class OffGrid {
     /** server: the player asked to place the carpet in their main hand here */
     static void place(ServerPlayer player, OffGridPlacePayload p) {
         ItemStack stack = player.getMainHandItem();
-        if (!isCarpet(stack) || !player.isAlive() || player.isSpectator()) return;
+        if (!canGoOffGrid(stack) || !player.isAlive() || player.isSpectator()) return;
         // no re-snapping here: a carpet lined up with a turned neighbour sits on that neighbour's pixel grid
         double x = p.x(), z = p.z(), y = p.y();
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !Float.isFinite(p.yaw())) return;
@@ -384,12 +446,12 @@ public final class OffGrid {
         double range = player.blockInteractionRange() + 1.0;
         if (player.getEyePosition().distanceToSqr(x, y, z) > range * range) return;
         ServerLevel level = player.level();
-        String why = check(level, x, y, z, yaw);
+        BlockState state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
+        String why = check(level, x, y, z, yaw, state);
         if (why != null) {
             player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Can't place: " + why));
             return;
         }
-        BlockState state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
         add(level, new OffGridPiece(state, x, y, z, yaw));
         SoundType sound = state.getSoundType();
         level.playSound(null, x, y, z, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1f) / 2f, sound.getPitch() * 0.8f);
@@ -427,15 +489,16 @@ public final class OffGrid {
         List<VoxelShape>[] out = new List[] {null};
         double cx = (area.minX + area.maxX) / 2, cz = (area.minZ + area.maxZ) / 2;
         double hx = (area.maxX - area.minX) / 2, hz = (area.maxZ - area.minZ) / 2;
-        forPieces(level, area.minX - 1, area.minZ - 1, area.maxX + 1, area.maxZ + 1, p -> {
-            if (p.y() + HEIGHT < area.minY - 1e-7 || p.y() > area.maxY + 1e-7) return;
-            if (!overlapRect(p.x(), p.z(), p.yaw(), cx, cz, hx, hz)) return;
+        forPieces(level, area.minX - 2, area.minZ - 2, area.maxX + 2, area.maxZ + 2, p -> {
+            double h = dims(p.state())[2];
+            if (p.y() + h < area.minY - 1e-7 || p.y() > area.maxY + 1e-7) return;
+            if (!overlapRect(p, cx, cz, hx, hz)) return;
             AABB box = p.box();
             double x0 = Math.max(box.minX, area.minX), x1 = Math.min(box.maxX, area.maxX);
             double z0 = Math.max(box.minZ, area.minZ), z1 = Math.min(box.maxZ, area.maxZ);
             if (x1 - x0 < 1e-7 || z1 - z0 < 1e-7) return;
             if (out[0] == null) out[0] = new ArrayList<>(base);
-            out[0].add(Shapes.box(x0, p.y(), z0, x1, p.y() + HEIGHT, z1));
+            out[0].add(Shapes.box(x0, p.y(), z0, x1, p.y() + h, z1));
         });
         return out[0] == null ? base : out[0];
     }
@@ -447,8 +510,9 @@ public final class OffGrid {
         double feet = e.getY();
         double cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, hx = (b.maxX - b.minX) / 2, hz = (b.maxZ - b.minZ) / 2;
         BlockState[] hit = {null};
-        forPieces(e.level(), b.minX - 1, b.minZ - 1, b.maxX + 1, b.maxZ + 1, p -> {
-            if (hit[0] == null && feet > p.y() - 0.01 && feet < p.y() + HEIGHT + 0.02 && overlapRect(p.x(), p.z(), p.yaw(), cx, cz, hx, hz)) hit[0] = p.state();
+        forPieces(e.level(), b.minX - 2, b.minZ - 2, b.maxX + 2, b.maxZ + 2, p -> {
+            double h = dims(p.state())[2];
+            if (hit[0] == null && feet > p.y() + h - HEIGHT - 0.01 && feet < p.y() + h + 0.02 && overlapRect(p, cx, cz, hx, hz)) hit[0] = p.state();
         });
         return hit[0];
     }
