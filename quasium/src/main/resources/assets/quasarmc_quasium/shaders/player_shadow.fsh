@@ -251,7 +251,9 @@ void main()
     }
     // surfaces turned away from the sun (or only grazed by it) get no sunlight to block: the model and block shading
     // already darken them, and a depth test that skims along them splits them into half-lit diagonals
-    if (dot(nrm, uSun.xyz) < 0.08) discard;
+    // (0.02 = about 1 degree: at sunset/sunrise and under a low moon the ground itself is only grazed, and a higher cut
+    // dropped every shadow on flat ground below ~4.6 degrees)
+    if (dot(nrm, uSun.xyz) < 0.02) discard;
 
     float cov;
     if (style >= 2) {

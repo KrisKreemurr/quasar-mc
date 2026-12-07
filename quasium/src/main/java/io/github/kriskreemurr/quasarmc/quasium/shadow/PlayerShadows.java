@@ -99,7 +99,7 @@ public final class PlayerShadows {
     /** how dark a full shadow is (0 = none, 1 = black) */
     private static final float STRENGTH = 0.42f;
     /** moonlight shadows at full moon (scaled by the moon phase's brightness) */
-    private static final float MOON_STRENGTH = 0.2f;
+    private static final float MOON_STRENGTH = 0.35f; // nights are dark: the shadow only darkens what is already there
     /** the light casting shadows this frame is the moon (F3) */
     private static volatile boolean lightIsMoon;
     /** shadow colour: black at high sun, a little blue at golden hour and under the moon (shade is lit by the sky) */
