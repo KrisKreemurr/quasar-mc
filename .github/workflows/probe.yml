@@ -1,0 +1,40 @@
+name: Probe MC sources
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '25', distribution: 'temurin' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew :unbound:compileJava
+      - name: Extract sources
+        run: |
+          set -x
+          find . ~/.gradle -name '*sources*.jar' 2>/dev/null | grep -i -e neoforge -e minecraft | tee jars.txt
+          mkdir -p src-all out
+          for j in $(cat jars.txt); do unzip -oq "$j" -d src-all || true; done
+          cd src-all
+          find . -iname '*clock*' > ../out/clock-files.txt
+          find . -iname '*sleep*' > ../out/sleep-files.txt
+          find . -iname '*TickRate*' -o -iname 'TimeCommand.java' -o -iname 'GameRules.java' -o -iname 'SleepStatus.java' | tee -a ../out/other-files.txt
+          for f in $(cat ../out/clock-files.txt ../out/sleep-files.txt ../out/other-files.txt) \
+                   ./net/minecraft/world/level/Level.java ./net/minecraft/server/level/ServerLevel.java \
+                   ./net/minecraft/server/level/ServerPlayer.java ./net/minecraft/world/entity/player/Player.java \
+                   ./net/minecraft/world/level/block/BedBlock.java ./net/minecraft/world/food/FoodData.java \
+                   ./net/minecraft/world/entity/LivingEntity.java ./net/minecraft/world/level/storage/ServerLevelData.java \
+                   ./net/minecraft/server/MinecraftServer.java ./net/minecraft/world/entity/monster/Phantom.java; do
+            if [ -f "$f" ]; then mkdir -p "../out/$(dirname $f)"; cp "$f" "../out/$f"; fi
+          done
+          grep -rln -i 'sleep' ./net/neoforged/neoforge/event > ../out/neoforge-sleep-events.txt || true
+          for f in $(cat ../out/neoforge-sleep-events.txt); do mkdir -p "../out/$(dirname $f)"; cp "$f" "../out/$f"; done
+          grep -rn -i 'clock' ./net/minecraft --include=*.java | grep -v '^\./net/minecraft/client' | head -400 > ../out/clock-grep.txt || true
+      - name: Commit results
+        run: |
+          git config user.name probe-bot && git config user.email probe@users.noreply.github.com
+          git add -f out jars.txt && git commit -m "probe output" && git push
