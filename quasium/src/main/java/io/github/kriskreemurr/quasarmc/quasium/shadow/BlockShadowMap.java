@@ -51,6 +51,13 @@ final class BlockShadowMap {
     private long version;
 
     long version() { return version; }
+    /**
+     * Bumped only by real changes (block edits, chunks arriving, world change), not by the map sliding along with
+     * the camera or reading sections that just slid in: those were already in the terrain maps, so moving around
+     * must not redraw them.
+     */
+    long editVersion() { return editVersion; }
+    private long editVersion;
 
     int originX() { return ox; }
     int originY() { return oy; }
@@ -69,7 +76,7 @@ final class BlockShadowMap {
             java.util.Arrays.fill(skyHi, 0);
             java.util.Arrays.fill(ready, false);
             ox = nox; oy = noy; oz = noz;
-            dirty = true; version++;
+            dirty = true; version++; editVersion++;
         } else if (nox != ox || noy != oy || noz != oz) {
             shift(nox, noy, noz);
         }
@@ -142,7 +149,7 @@ final class BlockShadowMap {
     private void read(int si) {
         int sx = si % S, sz = (si / S) % S, sy = si / (S * S);
         int wx = ox + sx * 16, wy = oy + sy * 16, wz = oz + sz * 16;
-        boolean changed = false;
+        boolean changed = false, refresh = ready[si];
         LevelChunk chunk = level.getChunkSource().getChunk(wx >> 4, wz >> 4, false);
         LevelChunkSection section = null;
         if (chunk != null) {
@@ -180,7 +187,7 @@ final class BlockShadowMap {
             if (put(skyHi, i, (step & 2) != 0)) dirty = true;
         }
         ready[si] = true;
-        if (changed) { dirty = true; version++; }
+        if (changed) { dirty = true; version++; if (refresh) editVersion++; }
     }
 
     private static int sectionIndex(int sx, int sy, int sz) { return sx + S * (sz + S * sy); }

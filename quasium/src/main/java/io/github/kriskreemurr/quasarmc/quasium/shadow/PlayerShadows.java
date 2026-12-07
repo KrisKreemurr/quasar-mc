@@ -692,12 +692,12 @@ public final class PlayerShadows {
         long now = System.nanoTime();
         boolean worldStale = level != terrainLevel || terrainAround == null
                 || cam.distanceToSqr(terrainAround) > TERRAIN_MOVE * TERRAIN_MOVE
-                || blocks.version() != terrainVersion || now - terrainTime > TERRAIN_MAX_AGE;
+                || blocks.editVersion() != terrainVersion || now - terrainTime > TERRAIN_MAX_AGE;
         if (worldStale) {
             for (TerrainMap m : tMaps) m.dirty = true;
             terrainLevel = level;
             terrainAround = cam;
-            terrainVersion = blocks.version();
+            terrainVersion = blocks.editVersion();
             terrainTime = now;
         }
         if (tLoMap().angle != a0) {
@@ -732,7 +732,12 @@ public final class PlayerShadows {
             farValid = false;
             return;
         }
-        float coverage = chunks * 16f * 2f;
+        // The far map is recentred after the camera moves `move` blocks. At 8 chunks it gets a margin of that much on
+        // every side, so it can be recentred every 48 blocks (was 32) and still reach the full Shadow Distance;
+        // 16 chunks keeps 512 blocks (sharpness) and recentres every 64.
+        float dist = chunks * 16f;
+        float move = Math.max(48f, dist / 4f);
+        float coverage = chunks <= 8 ? 2f * (dist + move) : 2f * dist;
         float depthRange = coverage * 0.5f + 192f;      // terrain heights at low sun angles
         if (far == null) far = new TerrainMap(FAR_SIZE, coverage, depthRange, depthRange + 16.0);
         if (far.coverage != coverage) {
@@ -745,8 +750,8 @@ public final class PlayerShadows {
         long now = System.nanoTime();
         boolean wrongStep = angle != far.drawnAngle;
         boolean stale = wrongStep || level != farLevel || farAround == null
-                || cam.distanceToSqr(farAround) > (coverage / 8.0) * (coverage / 8.0)
-                || (blocks.version() != farVersion && now - lastFarDrawNs > 1_000_000_000L)
+                || cam.distanceToSqr(farAround) > (double) move * move
+                || (blocks.editVersion() != farVersion && now - lastFarDrawNs > 1_000_000_000L)
                 || now - farTime > 10_000_000_000L;
         // never two big terrain draws in one frame (unless the far map shows nothing usable yet)
         if (stale && (!nearDrewThisFrame || !farValid)) {
@@ -754,7 +759,7 @@ public final class PlayerShadows {
             drawTerrainMap(far, main, cam, device, encoder);
             farLevel = level;
             farAround = cam;
-            farVersion = blocks.version();
+            farVersion = blocks.editVersion();
             farTime = now;
             lastFarDrawNs = now;
         }
