@@ -12,11 +12,11 @@ jobs:
       - run: chmod +x gradlew && ./gradlew :unbound:compileJava -q || true
       - name: Dump
         run: |
+          set +e
           MC=$(find unbound/build quasium/build ~/.gradle -name 'minecraft-patched-*.jar' 2>/dev/null | head -1)
           NF=$(find ~/.gradle -name 'neoforge-26.3*-userdev.jar' | head -1)
-          echo "NF=$NF"
-          for j in "$NF" "$MC"; do unzip -l "$j" | grep -i "data_maps\|Oxidizable\|Waxable\|DataMapHooks" ; done
-          javap -p -cp "$MC" net.neoforged.neoforge.registries.datamaps.builtin.Oxidizable 2>&1 | head
-          javap -p -cp "$MC" net.neoforged.neoforge.registries.datamaps.builtin.Waxable 2>&1 | head
-          javap -p -cp "$MC" net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps 2>&1 | grep -i "oxid\|wax"
-          javap -c -p -cp "$MC" net.minecraft.world.level.block.WeatheringCopper 2>&1 | grep -i "DataMap\|getNext\|invoke" | head -20
+          CP="$MC:$NF"
+          for j in "$NF" "$MC"; do echo "--- $j"; unzip -l "$j" | grep -i "datamaps\|data_maps\|oxidiz\|waxab" | head -20; done
+          for c in net.neoforged.neoforge.registries.datamaps.builtin.Oxidizable net.neoforged.neoforge.registries.datamaps.builtin.Waxable net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps; do echo "=== $c"; javap -p -cp "$CP" $c 2>&1 | head -40; done
+          echo "=== WeatheringCopper"; javap -c -p -cp "$CP" net.minecraft.world.level.block.WeatheringCopper 2>&1 | grep -i "DataMap\|getNext\|invoke" | head -20
+          echo "=== HoneycombItem"; javap -c -p -cp "$CP" net.minecraft.world.item.HoneycombItem 2>&1 | grep -i "DataMap\|getWaxed\|invoke" | head -20
