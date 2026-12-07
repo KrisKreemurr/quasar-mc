@@ -19,21 +19,31 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import net.minecraft.client.gui.components.AbstractWidget;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Quasium: turns Video Settings into a Sodium-style screen with pages in a sidebar
- * (General / Quality / Quasium). Vanilla still builds every option; we only choose which
+ * (General / Quality / Quasium, plus Meshelium and Portals when those mods are installed:
+ * they build their rows into this screen's list through their buildEmbeddedPage). Vanilla still builds every option; we only choose which
  * sections land on the current page, so vanilla's own logic (fullscreen modes, graphics
  * warnings, restart notice) keeps working.
  */
 @Mixin(VideoSettingsScreen.class)
 public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
-    @Unique private static final int PAGE_GENERAL = 0, PAGE_QUALITY = 1, PAGE_QUASIUM = 2;
+    @Unique private static final int PAGE_GENERAL = 0, PAGE_QUALITY = 1, PAGE_QUASIUM = 2,
+            PAGE_MESHELIUM = 3, PAGE_PORTALS = 4;
+    @Unique private static final String MESHELIUM_SCREEN = "com.deds.meshelium.gui.MesheliumOptionsScreen";
+    @Unique private static final String PORTALS_SCREEN = "qouteall.imm_ptl.core.render.quasar.PortalSettingsScreen";
+    /** Per-tick hook of the embedded page shown (Meshelium's live status line), or null. */
+    @Unique private Runnable quasium$ticker;
     @Unique private static final String[] PAGE_KEYS = {
             "quasarmc_quasium.options.page.general",
             "quasarmc_quasium.options.page.quality",
@@ -83,42 +93,65 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
 
     @Override
     protected void init() {
+        // A mod page left open last time whose mod is gone (or too old to embed): start on General.
+        if ((quasium$page == PAGE_MESHELIUM && quasium$embedder(quasium$mesheliumScreen()) == null)
+                || (quasium$page == PAGE_PORTALS && quasium$embedder(quasium$portalsScreen()) == null)) {
+            quasium$page = PAGE_GENERAL;
+        }
         super.init();
         quasium$tabs.clear();
         for (int i = 0; i < PAGE_KEYS.length; i++) {
-            final int page = i;
-            Component name = Component.translatable(PAGE_KEYS[i]);
-            Button tab = Button.builder(page == quasium$page ? Component.literal("» ").append(name).append(" «") : name,
-                    b -> quasium$switchPage(page)).width(100).build();
-            quasium$tabs.add(addRenderableWidget(tab));
+            quasium$addTab(i, Component.translatable(PAGE_KEYS[i]));
         }
-        // Meshelium's own settings screen as a sidebar tab (when Quasar Meshelium is installed)
-        if (quasium$mesheliumScreen() != null) {
-            Button tab = Button.builder(Component.translatable("quasarmc_quasium.options.page.meshelium"), b -> {
-                        try {
-                            if (this.list != null) this.list.applyUnsavedChanges();
-                            Screen screen = (Screen) quasium$mesheliumScreen().getConstructor(Screen.class).newInstance(this);
-                            this.minecraft.gui.setScreen(screen);
-                        } catch (Throwable t) {
-                            io.github.kriskreemurr.quasarmc.quasium.Quasium.LOGGER.warn("Could not open Meshelium settings", t);
-                        }
-                    }).width(100).build();
-            quasium$tabs.add(addRenderableWidget(tab));
-        }
-        // Quasar Portals settings as a sidebar tab (when Quasar Immersive Portals is installed)
-        Class<?> portals = quasium$portalsScreen();
-        if (portals != null) {
-            Button tab = Button.builder(Component.translatable("quasarmc_quasium.options.page.portals"), b -> {
-                        try {
-                            if (this.list != null) this.list.applyUnsavedChanges();
-                            this.minecraft.gui.setScreen((Screen) portals.getConstructor(Screen.class).newInstance(this));
-                        } catch (Throwable t) {
-                            io.github.kriskreemurr.quasarmc.quasium.Quasium.LOGGER.warn("Could not open portal settings", t);
-                        }
-                    }).width(100).build();
-            quasium$tabs.add(addRenderableWidget(tab));
-        }
+        quasium$addModTab(PAGE_MESHELIUM, quasium$mesheliumScreen(), "quasarmc_quasium.options.page.meshelium");
+        quasium$addModTab(PAGE_PORTALS, quasium$portalsScreen(), "quasarmc_quasium.options.page.portals");
         quasium$layoutSidebar();
+    }
+
+    @Unique
+    private void quasium$addTab(int page, Component name) {
+        Button tab = Button.builder(page == quasium$page ? Component.literal("» ").append(name).append(" «") : name,
+                b -> quasium$switchPage(page)).width(100).build();
+        quasium$tabs.add(addRenderableWidget(tab));
+    }
+
+    /**
+     * A tab for another mod's settings: a page of this screen when the mod can build one,
+     * otherwise (an older jar) a button that opens the mod's own screen as before.
+     */
+    @Unique
+    private void quasium$addModTab(int page, Class<?> screenClass, String key) {
+        if (screenClass == null) return;
+        Component name = Component.translatable(key);
+        if (quasium$embedder(screenClass) != null) {
+            quasium$addTab(page, name);
+            return;
+        }
+        Button tab = Button.builder(name, b -> {
+                    try {
+                        if (this.list != null) this.list.applyUnsavedChanges();
+                        this.minecraft.gui.setScreen((Screen) screenClass.getConstructor(Screen.class).newInstance(this));
+                    } catch (Throwable t) {
+                        io.github.kriskreemurr.quasarmc.quasium.Quasium.LOGGER.warn("Could not open {}", screenClass.getName(), t);
+                    }
+                }).width(100).build();
+        quasium$tabs.add(addRenderableWidget(tab));
+    }
+
+    @Unique private static final java.util.Map<Class<?>, Method> quasium$embedders = new java.util.HashMap<>();
+
+    /** The mod screen's static buildEmbeddedPage(host, header, big, small, rebuild), or null. */
+    @Unique
+    private static Method quasium$embedder(Class<?> screenClass) {
+        if (screenClass == null) return null;
+        return quasium$embedders.computeIfAbsent(screenClass, c -> {
+            try {
+                return c.getMethod("buildEmbeddedPage", Screen.class, Consumer.class, Consumer.class,
+                        BiConsumer.class, Runnable.class);
+            } catch (Throwable t) {
+                return null;
+            }
+        });
     }
 
     @Unique private static Class<?> quasium$portalsClass;
@@ -129,7 +162,7 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         if (!quasium$portalsLooked) {
             quasium$portalsLooked = true;
             try {
-                quasium$portalsClass = Class.forName("qouteall.imm_ptl.core.render.quasar.PortalSettingsScreen", false,
+                quasium$portalsClass = Class.forName(PORTALS_SCREEN, false,
                         VideoSettingsScreenMixin.class.getClassLoader());
             } catch (Throwable t) {
                 quasium$portalsClass = null;
@@ -146,7 +179,7 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         if (!quasium$mesheliumLooked) {
             quasium$mesheliumLooked = true;
             try {
-                quasium$mesheliumClass = Class.forName("com.deds.meshelium.gui.MesheliumOptionsScreen", false,
+                quasium$mesheliumClass = Class.forName(MESHELIUM_SCREEN, false,
                         VideoSettingsScreenMixin.class.getClassLoader());
             } catch (Throwable t) {
                 quasium$mesheliumClass = null;
@@ -179,8 +212,13 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     @Unique
     private void quasium$switchPage(int page) {
         if (page == quasium$page) return;
-        if (this.list != null) this.list.applyUnsavedChanges();
         quasium$page = page;
+        quasium$rebuildPage();
+    }
+
+    @Unique
+    private void quasium$rebuildPage() {
+        if (this.list != null) this.list.applyUnsavedChanges();
         // same reset vanilla does before rebuilding this screen
         this.layout.removeChildren();
         this.header.removeChildren();
@@ -188,8 +226,56 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         this.rebuildWidgets();
     }
 
+    /**
+     * An embedded page asks for a rebuild from inside a click (a row whose state follows
+     * another): do it on the next client task, and only if this screen is still shown.
+     */
+    @Unique
+    private void quasium$requestRebuild() {
+        this.minecraft.schedule(() -> {
+            if (this.minecraft.gui.screen() == (Object) this) quasium$rebuildPage();
+        });
+    }
+
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void quasium$tick(CallbackInfo ci) {
+        Runnable ticker = quasium$ticker;
+        if (ticker == null) return;
+        try {
+            ticker.run();
+        } catch (Throwable t) {
+            quasium$ticker = null;
+            io.github.kriskreemurr.quasarmc.quasium.Quasium.LOGGER.warn("Settings page tick failed", t);
+        }
+    }
+
+    /** Meshelium / Portals: the mod builds its own rows into this list. */
+    @Unique
+    private void quasium$addModPage(Class<?> screenClass) {
+        Method build = quasium$embedder(screenClass);
+        if (build == null) return;
+        Consumer<Component> header = this.list::addHeader;
+        Consumer<AbstractWidget> big = this.list::addBig;
+        BiConsumer<AbstractWidget, AbstractWidget> small = this.list::addSmall;
+        Runnable rebuild = this::quasium$requestRebuild;
+        try {
+            quasium$ticker = (Runnable) build.invoke(null, this, header, big, small, rebuild);
+        } catch (Throwable t) {
+            io.github.kriskreemurr.quasarmc.quasium.Quasium.LOGGER.warn("Could not build the {} page", screenClass.getName(), t);
+        }
+    }
+
     @Inject(method = "addOptions", at = @At("TAIL"))
     private void quasium$addOptions(CallbackInfo ci) {
+        quasium$ticker = null;
+        if (quasium$page == PAGE_MESHELIUM) {
+            quasium$addModPage(quasium$mesheliumScreen());
+            return;
+        }
+        if (quasium$page == PAGE_PORTALS) {
+            quasium$addModPage(quasium$portalsScreen());
+            return;
+        }
         if (quasium$page != PAGE_QUASIUM) return;
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.header"));
 
