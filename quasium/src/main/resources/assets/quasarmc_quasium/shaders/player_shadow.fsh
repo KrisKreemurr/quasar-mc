@@ -9,6 +9,7 @@ uniform sampler2D MainDepth;
 uniform sampler2D ShadowDepth;   // players, redrawn every frame
 uniform sampler2D TerrainDepth;  // terrain, cached at the sun step below the real sun angle
 uniform sampler2D TerrainDepth2; // terrain, cached at the sun step above (blended in by uTerrainParams.w)
+uniform sampler2D FarDepth;      // far cascade: coarse terrain out to the shadow distance (8 / 16 chunks)
 uniform sampler2D PlayerData;  // players: camera-relative skin-pixel centre (xyz) + packed true normal (w, 0 = none)
 uniform sampler2D PlayerDepth; // the depth those players were drawn at
 
@@ -21,11 +22,14 @@ layout(std140) uniform ShadowUniforms
     vec4 uScreen;         // xy = screen size in pixels, z = style (0 pixel, 1 smooth pixel, 2 hard, 3 soft), w = 1 / map size
     vec4 uSun;            // xyz = direction towards the sun
     vec4 uMap;            // xyz = camera's block corner relative to the block map origin, w = block shadows on
-    vec4 uMap2;           // x = highest map row with anything that blocks sunlight (-1 = none)
+    vec4 uMap2;           // x = highest map row with anything that blocks sunlight (-1 = none),
+                          // y = where the near terrain map fades out, z = shadow distance (blocks)
     mat4 uTerrainViewProj; // camera-relative world -> cached terrain map clip space
     vec4 uTerrainParams;   // x = 1 / terrain map size, y = terrain map valid, z = terrain normal offset (blocks),
                            // w = blend towards the next sun step's map (0 = first map only)
     mat4 uTerrainViewProj2; // camera-relative world -> the next sun step's terrain map clip space
+    mat4 uFarViewProj;      // camera-relative world -> far cascade clip space
+    vec4 uFarParams;        // x = 1 / far map size, y = far map valid, z = normal offset (blocks), w = depth bias
 };
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
@@ -113,14 +117,14 @@ float skyShadowFactor(vec3 pos)
 }
 
 // fraction of a 2x2 neighbourhood of the cached terrain map that is in shadow (same filter as the hard player style)
-float terrainMapCoverage(sampler2D map, mat4 viewProj, vec3 pos)
+float terrainMapCoverage(sampler2D map, mat4 viewProj, vec3 pos, float texel, float bias)
 {
     vec4 sc = viewProj * vec4(pos, 1.0);
     vec3 sn = sc.xyz / sc.w;
     if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) return 0.0;
     vec2 uv = 0.5 + 0.5 * sn.xy * gFlip;
-    float ref = sn.z + uParams.y;
-    float t = uTerrainParams.x;
+    float ref = sn.z + bias;
+    float t = texel;
     float hits = 0.0;
     for (int i = 0; i < 4; i++) {
         vec2 o = vec2((i & 1) == 0 ? -0.5 : 0.5, (i & 2) == 0 ? -0.5 : 0.5) * t;
@@ -132,9 +136,9 @@ float terrainMapCoverage(sampler2D map, mat4 viewProj, vec3 pos)
 // the two sun-step maps blended by where the sun is between them: shadows glide instead of snapping each step
 float terrainCoverage(vec3 pos)
 {
-    float a = terrainMapCoverage(TerrainDepth, uTerrainViewProj, pos);
+    float a = terrainMapCoverage(TerrainDepth, uTerrainViewProj, pos, uTerrainParams.x, uParams.y);
     if (uTerrainParams.w <= 0.0) return a;
-    return mix(a, terrainMapCoverage(TerrainDepth2, uTerrainViewProj2, pos), uTerrainParams.w);
+    return mix(a, terrainMapCoverage(TerrainDepth2, uTerrainViewProj2, pos, uTerrainParams.x, uParams.y), uTerrainParams.w);
 }
 
 bool inShadow(vec3 pos)
@@ -283,10 +287,19 @@ void main()
         if (style == 0) cov = cov >= 0.5 ? 1.0 : 0.0;
     }
     // block shadows come from the terrain in the shadow map: none indoors / in caves, and faded before the map's edge
-    if (uTerrainParams.y > 0.5 && cov < 1.0) {
-        // terrain from the cached map, faded out before its edge (it is centred within a few blocks of the camera)
-        float fade = 1.0 - smoothstep(44.0, 52.0, length(p.xz));
-        if (fade > 0.0) cov = max(cov, terrainCoverage(p + nrm * uTerrainParams.z) * fade);
+    if ((uTerrainParams.y > 0.5 || uFarParams.y > 0.5) && cov < 1.0) {
+        // near map (sharp) up close, handing over to the far cascade (coarse) out to the shadow distance
+        float dist = length(p.xz);
+        float nearEnd = uMap2.y;
+        float nearW = uTerrainParams.y > 0.5 ? 1.0 - smoothstep(nearEnd - 8.0, nearEnd, dist) : 0.0;
+        float tc = 0.0;
+        if (nearW > 0.0) tc += nearW * terrainCoverage(p + nrm * uTerrainParams.z);
+        if (nearW < 1.0 && uFarParams.y > 0.5) {
+            float farW = (1.0 - nearW) * (1.0 - smoothstep(uMap2.z - 16.0, uMap2.z, dist));
+            if (farW > 0.0) tc += farW * terrainMapCoverage(FarDepth, uFarViewProj, p + nrm * uFarParams.z,
+                    uFarParams.x, uFarParams.w);
+        }
+        cov = max(cov, tc);
     }
     if (cov > 0.0) cov *= skyShadowFactor(p + nrm * 0.5); // the open block in front of the face
     if (cov <= 0.0) discard;

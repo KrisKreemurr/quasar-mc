@@ -413,7 +413,18 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.smooth_camera.tooltip")))
                 .width(150)
                 .build();
-        this.list.addSmall(smoothCamera, null);
+        Button shadowDistance = Button.builder(quasium$shadowDistanceLabel(), button -> {
+                    int[] d = QuasiumConfig.SHADOW_DISTANCES;
+                    int i = 0;
+                    while (i < d.length && d[i] != QuasiumConfig.shadowDistance) i++;
+                    QuasiumConfig.shadowDistance = d[(i + 1) % d.length];
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$shadowDistanceLabel());
+                })
+                .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.shadow_distance.tooltip")))
+                .width(150)
+                .build();
+        this.list.addSmall(shadowDistance, smoothCamera);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -464,6 +475,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 "quasarmc_quasium.options.smooth_camera.smooth"};
         return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.smooth_camera"),
                 Component.translatable(keys[QuasiumConfig.smoothCamera]));
+    }
+
+    @Unique
+    private static Component quasium$shadowDistanceLabel() {
+        return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.shadow_distance"),
+                Component.translatable("quasarmc_quasium.options.shadow_distance.chunks", QuasiumConfig.shadowDistance));
     }
 
     @Unique

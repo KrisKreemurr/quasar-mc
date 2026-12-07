@@ -38,6 +38,9 @@ public final class QuasiumConfig {
     public static volatile boolean playerShadows = true;
     /** Block shadows (terrain and trees cast sun shadows; full blocks and leaves for now). */
     public static volatile boolean blockShadows = true;
+    /** How far block shadows reach, in chunks: 2 / 4 (near map only) or 8 / 16 (plus a coarse far cascade). */
+    public static volatile int shadowDistance = 8;
+    public static final int[] SHADOW_DISTANCES = {2, 4, 8, 16};
     /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */
     public static volatile boolean selfShadows = false;
     /** Smooth camera (Voices of the Void style): 0 off, 1 snappy, 2 smooth. */
@@ -87,6 +90,8 @@ public final class QuasiumConfig {
             String ps = p.getProperty("playerShadows", "true");
             playerShadows = !(ps.equals("false") || ps.equals("0"));
             blockShadows = Boolean.parseBoolean(p.getProperty("blockShadows", "true"));
+            shadowDistance = Integer.parseInt(p.getProperty("shadowDistance", "8"));
+            if (java.util.Arrays.stream(SHADOW_DISTANCES).noneMatch(d -> d == shadowDistance)) shadowDistance = 8;
             smoothCamera = clamp(Integer.parseInt(p.getProperty("smoothCamera", "1")), 0, 2);
             selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
             backgroundMusic = Boolean.parseBoolean(p.getProperty("backgroundMusic", "false"));
@@ -113,6 +118,7 @@ public final class QuasiumConfig {
         p.setProperty("panoramaStart", Integer.toString(panoramaStart));
         p.setProperty("playerShadows", Boolean.toString(playerShadows));
         p.setProperty("blockShadows", Boolean.toString(blockShadows));
+        p.setProperty("shadowDistance", Integer.toString(shadowDistance));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("smoothCamera", Integer.toString(smoothCamera));
         p.setProperty("backgroundMusic", Boolean.toString(backgroundMusic));

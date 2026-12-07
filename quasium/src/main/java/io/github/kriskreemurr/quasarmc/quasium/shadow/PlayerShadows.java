@@ -385,7 +385,13 @@ public final class PlayerShadows {
         }
 
         // --- cached terrain map ------------------------------------------------------------------------------------
-        if (blockOn) updateTerrain(main, level, cam, time, device, encoder);
+        nearDrewThisFrame = false;
+        if (blockOn) {
+            updateTerrain(main, level, cam, time, device, encoder);
+            updateFar(main, level, cam, time, device, encoder);
+        } else {
+            farValid = false;
+        }
 
         // --- player data (skin-pixel positions and true normals) from the main camera -----------------------------
         try {
@@ -433,7 +439,17 @@ public final class PlayerShadows {
                     .putFloat(196, (float) (Math.floor(cam.y) - blocks.originY()))
                     .putFloat(200, (float) (Math.floor(cam.z) - blocks.originZ()))
                     .putFloat(204, blockOn ? 1f : 0f);
-            ub.putFloat(208, blocks.maxY());
+            // y = where the near terrain map fades out, z = where the shadow distance ends (blocks)
+            float reach = QuasiumConfig.shadowDistance * 16f;
+            ub.putFloat(208, blocks.maxY()).putFloat(212, Math.min(52f, reach)).putFloat(216, reach);
+            boolean farUse = blockOn && farValid && farOn;
+            if (farUse) {
+                new Matrix4f(far.proj).mul(far.view).translate((float) (cam.x - far.sunPos.x),
+                        (float) (cam.y - far.sunPos.y), (float) (cam.z - far.sunPos.z)).get(368, ub);
+            }
+            ub.putFloat(432, 1f / FAR_SIZE).putFloat(436, farUse ? 1f : 0f)
+                    .putFloat(440, farUse ? 1.5f * far.coverage / FAR_SIZE : 0f)
+                    .putFloat(444, farUse ? 0.15f / (2f * far.depthRange) : 0f);
             // cached terrain map: camera-relative world -> its clip space; x = 1 / size, y = valid
             boolean terrainOn = blockOn && terrainValid;
             float blend = terrainOn ? terrainBlend : 0f;
@@ -458,6 +474,7 @@ public final class PlayerShadows {
             // (the terrain sampler needs an image even when block shadows are off: the player map stands in)
             GpuTextureView terrainTex = blockOn && terrainValid ? tLoMap().depthView : depthView;
             GpuTextureView terrainTex2 = blockOn && terrainValid && terrainBlend > 0f ? tHiMap().depthView : terrainTex;
+            GpuTextureView farTex = blockOn && farValid && farOn ? far.depthView : terrainTex;
             // colour only: the main depth image is read as a texture, so it must not be attached
             try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadows", mainColor, Optional.empty())) {
                 pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
@@ -465,6 +482,7 @@ public final class PlayerShadows {
                 pass.setUniform("ShadowDepth", depthView, sampler);
                 pass.setUniform("TerrainDepth", terrainTex, sampler);
                 pass.setUniform("TerrainDepth2", terrainTex2, sampler);
+                pass.setUniform("FarDepth", farTex, sampler);
                 pass.setUniform("PlayerData", dataColorView, sampler);
                 pass.setUniform("PlayerDepth", dataDepthView, sampler);
                 pass.setUniform("BlockSolid", blockSolid);
@@ -586,6 +604,16 @@ public final class PlayerShadows {
     // by how far the sun is between the two steps, so terrain shadows glide instead of snapping each step. Crossing a
     // step only redraws one map (the old hi becomes lo); at most one map is redrawn per frame.
     private static final class TerrainMap {
+        final int size;
+        float coverage;          // blocks across
+        float depthRange;        // ortho depth half-range (blocks)
+        double sunDistance;      // sun camera distance from the map centre
+        TerrainMap(int size, float coverage, float depthRange, double sunDistance) {
+            this.size = size;
+            this.coverage = coverage;
+            this.depthRange = depthRange;
+            this.sunDistance = sunDistance;
+        }
         GpuTexture color, depth;
         GpuTextureView colorView, depthView;
         boolean valid, dirty = true;
@@ -594,7 +622,22 @@ public final class PlayerShadows {
         Matrix4f view, proj;
         Vec3 sunPos;
     }
-    private static final TerrainMap[] tMaps = {new TerrainMap(), new TerrainMap()};
+    private static final TerrainMap[] tMaps = {
+            new TerrainMap(TERRAIN_SIZE, TERRAIN_COVERAGE, DEPTH_RANGE, SUN_DISTANCE),
+            new TerrainMap(TERRAIN_SIZE, TERRAIN_COVERAGE, DEPTH_RANGE, SUN_DISTANCE)};
+
+    // --- far cascade: Shadow Distance 8 / 16 chunks ------------------------------------------------------------------
+    // One big, coarse terrain map (4096² over 2 × the shadow distance: 16 px per block at 8 chunks, 8 at 16) used past
+    // the near map's edge. Redrawn rarely: every 0.5° of sun, after moving 1/8 of its width, after block changes (at
+    // most once a second) or every 10 s, and never in the same frame as a near-map redraw.
+    private static final int FAR_SIZE = 4096;
+    private static final double FAR_STEP = Math.toRadians(0.5);
+    private static TerrainMap far;
+    private static boolean farOn, farValid;
+    private static Vec3 farAround;
+    private static long farVersion = -1, farTime, lastFarDrawNs;
+    private static ClientLevel farLevel;
+    private static boolean nearDrewThisFrame;
     private static int tLo = 0; // index of the lower-step map; the other one is hi
     private static float terrainBlend; // 0 = all lo, 1 = all hi
     private static boolean terrainValid;
@@ -650,6 +693,44 @@ public final class PlayerShadows {
         terrainBlend = hi.valid && hi.drawnAngle == hi.angle ? Math.max(0f, Math.min(1f, t)) : 0f;
     }
 
+    /** Keeps the far cascade (Shadow Distance 8 / 16 chunks) up to date; see FAR_SIZE. */
+    private static void updateFar(CameraRenderState main, ClientLevel level, Vec3 cam, double time, GpuDevice device,
+                                  CommandEncoder encoder) {
+        int chunks = QuasiumConfig.shadowDistance;
+        farOn = chunks > 4;
+        if (!farOn) {
+            farValid = false;
+            return;
+        }
+        float coverage = chunks * 16f * 2f;
+        float depthRange = coverage * 0.5f + 192f;      // terrain heights at low sun angles
+        if (far == null) far = new TerrainMap(FAR_SIZE, coverage, depthRange, depthRange + 16.0);
+        if (far.coverage != coverage) {
+            far.coverage = coverage;
+            far.depthRange = depthRange;
+            far.sunDistance = depthRange + 16.0;
+            far.drawnAngle = Double.NaN;
+        }
+        double angle = Math.floor(time / 24000.0 * Math.PI * 2.0 / FAR_STEP) * FAR_STEP;
+        long now = System.nanoTime();
+        boolean wrongStep = angle != far.drawnAngle;
+        boolean stale = wrongStep || level != farLevel || farAround == null
+                || cam.distanceToSqr(farAround) > (coverage / 8.0) * (coverage / 8.0)
+                || (blocks.version() != farVersion && now - lastFarDrawNs > 1_000_000_000L)
+                || now - farTime > 10_000_000_000L;
+        // never two big terrain draws in one frame (unless the far map shows nothing usable yet)
+        if (stale && (!nearDrewThisFrame || !farValid)) {
+            far.angle = angle;
+            drawTerrainMap(far, main, cam, device, encoder);
+            farLevel = level;
+            farAround = cam;
+            farVersion = blocks.version();
+            farTime = now;
+            lastFarDrawNs = now;
+        }
+        farValid = far.valid && !Double.isNaN(far.drawnAngle);
+    }
+
     private static void drawTerrainMap(TerrainMap m, CameraRenderState main, Vec3 cam, GpuDevice device,
                                        CommandEncoder encoder) {
         double angle = m.angle;
@@ -657,15 +738,15 @@ public final class PlayerShadows {
         Matrix4f view = new Matrix4f().lookAlong((float) -sx, (float) -sy, 0f, 0f, 0f, 1f);
         Vector4f right = view.getRow(0, new Vector4f()), up = view.getRow(1, new Vector4f()),
                 back = view.getRow(2, new Vector4f());
-        double texel = TERRAIN_COVERAGE / TERRAIN_SIZE;
+        double texel = m.coverage / m.size;
         double cr = Math.floor(dot(cam, right) / texel) * texel, cu = Math.floor(dot(cam, up) / texel) * texel,
                 cb = dot(cam, back);
         Vec3 center = new Vec3(right.x * cr + up.x * cu + back.x * cb, right.y * cr + up.y * cu + back.y * cb,
                 right.z * cr + up.z * cu + back.z * cb);
-        float half = TERRAIN_COVERAGE * 0.5f;
+        float half = m.coverage * 0.5f;
         Matrix4f proj = new Matrix4f().setOrtho(-half, half, -half, half,
-                (float) SUN_DISTANCE + DEPTH_RANGE, (float) SUN_DISTANCE - DEPTH_RANGE, true);
-        Vec3 sunPos = center.add(sx * SUN_DISTANCE, sy * SUN_DISTANCE, 0.0);
+                (float) m.sunDistance + m.depthRange, (float) m.sunDistance - m.depthRange, true);
+        Vec3 sunPos = center.add(sx * m.sunDistance, sy * m.sunDistance, 0.0);
         CameraRenderState c = new CameraRenderState();
         c.pos = sunPos;
         c.blockPos = BlockPos.containing(sunPos);
@@ -687,9 +768,9 @@ public final class PlayerShadows {
         if (m.color == null) {
             int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
             m.color = device.createTexture("quasium_terrain_shadow_color", usage, GpuFormat.RGBA8_UNORM,
-                    TERRAIN_SIZE, TERRAIN_SIZE, 1, 1);
+                    m.size, m.size, 1, 1);
             m.depth = device.createTexture("quasium_terrain_shadow_depth", usage, GpuFormat.D32_FLOAT,
-                    TERRAIN_SIZE, TERRAIN_SIZE, 1, 1);
+                    m.size, m.size, 1, 1);
             m.colorView = device.createTextureView(m.color);
             m.depthView = device.createTextureView(m.depth);
         }
@@ -706,7 +787,8 @@ public final class PlayerShadows {
         try {
             RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
             modelView.set(view);
-            drawTerrain(c, m.colorView, m.depthView, TERRAIN_SIZE);
+            drawTerrain(c, m.colorView, m.depthView, m.size,
+                    (int) Math.ceil((m.sunDistance + m.coverage) / 16.0) + 1);
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
@@ -717,7 +799,10 @@ public final class PlayerShadows {
         m.valid = drawTerrainMethod != null;
         m.drawnAngle = angle;
         m.dirty = false;
-        lastTerrainDrawNs = System.nanoTime();
+        if (m != far) {
+            lastTerrainDrawNs = System.nanoTime();
+            nearDrewThisFrame = true;
+        }
         terrainRedraws++;
     }
 
@@ -728,7 +813,12 @@ public final class PlayerShadows {
     static int lastTerrainSections;
 
     private static void drawTerrain(CameraRenderState sunCam, GpuTextureView colorTarget, GpuTextureView depthTarget,
-                                    int size) {
+                                    int size, int reachChunks) {
+        drawTerrainImpl(sunCam, colorTarget, depthTarget, size, reachChunks);
+    }
+
+    private static void drawTerrainImpl(CameraRenderState sunCam, GpuTextureView colorTarget, GpuTextureView depthTarget,
+                                    int size, int reachChunks) {
         if (!terrainLooked) {
             terrainLooked = true;
             try {
@@ -748,7 +838,7 @@ public final class PlayerShadows {
             // the sun camera sits SUN_DISTANCE away: reach back over the map (horizontal sections around the camera)
             if (renderDistanceField != null) {
                 previous = renderDistanceField.getInt(null);
-                renderDistanceField.setInt(null, (int) Math.ceil((SUN_DISTANCE + TERRAIN_COVERAGE) / 16.0) + 1);
+                renderDistanceField.setInt(null, reachChunks);
             }
             drawTerrainMethod.invoke(null, sunCam, colorTarget, depthTarget, size, size);
         } catch (Throwable t) {
@@ -874,6 +964,7 @@ public final class PlayerShadows {
                         .withUniform("ShadowUniforms", UniformType.UNIFORM_BUFFER)
                         .withUniform("TerrainDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("TerrainDepth2", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("FarDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("PlayerData", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("PlayerDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("BlockSolid", UniformType.UNIFORM_BUFFER)

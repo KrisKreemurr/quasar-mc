@@ -38,9 +38,12 @@
   "quasarmc_quasium.options.page.portals": "Portals",
   "key.quasarmc_quasium.f3_snapshot": "Copy F3 Snapshot",
   "quasarmc_quasium.options.block_shadows": "Block Shadows",
-  "quasarmc_quasium.options.block_shadows.tooltip": "Blocks and trees cast sharp sun shadows within about 24 blocks of you. Early version: full blocks and leaves only (slabs, stairs, fences, plants and LittleTiles don't cast yet). Not inside caves or under roofs.",
+  "quasarmc_quasium.options.block_shadows.tooltip": "Terrain, trees and buildings cast sharp sun shadows. How far they reach: Shadow Distance.",
   "quasarmc_quasium.options.smooth_camera": "Smooth Camera",
   "quasarmc_quasium.options.smooth_camera.snappy": "Snappy",
   "quasarmc_quasium.options.smooth_camera.smooth": "Smooth",
-  "quasarmc_quasium.options.smooth_camera.tooltip": "Looking around eases in at the end of each mouse movement instead of stopping dead (Voices of the Void style). Snappy: barely noticeable lag, smooth feel. Smooth: softer. Not the same as vanilla's floaty cinematic camera."
+  "quasarmc_quasium.options.smooth_camera.tooltip": "Looking around eases in at the end of each mouse movement instead of stopping dead (Voices of the Void style). Snappy: barely noticeable lag, smooth feel. Smooth: softer. Not the same as vanilla's floaty cinematic camera.",
+  "quasarmc_quasium.options.shadow_distance": "Shadow Distance",
+  "quasarmc_quasium.options.shadow_distance.chunks": "%s Chunks",
+  "quasarmc_quasium.options.shadow_distance.tooltip": "How far block shadows reach. 2 and 4 chunks use only the sharp near shadows. 8 and 16 add a softer, rarely redrawn far layer (the further, the coarser). Needs Block Shadows."
 }
