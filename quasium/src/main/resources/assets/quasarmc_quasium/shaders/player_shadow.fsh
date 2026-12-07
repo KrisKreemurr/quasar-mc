@@ -84,12 +84,32 @@ bool skyHiBit(ivec3 c)
 // how much sun shadow the open block in front of the surface gets, by its sky light: open sky 1, 10-12: 0.75,
 // 6-9: 0.4, below 6: 0. Vanilla already darkens caves and deep indoors gradually; fading with it leaves no hard edge
 // at cave mouths (and overhangs / pits keep their shadows).
+float skyStepFactor(ivec3 c)
+{
+    int step = (mapBit(true, c) ? 1 : 0) + (skyHiBit(c) ? 2 : 0);
+    return step == 0 ? 1.0 : step == 1 ? 0.75 : step == 2 ? 0.4 : 0.0;
+}
+
+// blended between the 8 nearest open blocks (solid ones skipped: they have no sky light of their own), so the fade
+// under overhangs and at cave mouths is smooth instead of stepping block by block
 float skyShadowFactor(vec3 pos)
 {
     if (uMap.w < 0.5) return 1.0;
-    ivec3 c = ivec3(floor(pos + uCamFrac.xyz + uMap.xyz));
-    int step = (mapBit(true, c) ? 1 : 0) + (skyHiBit(c) ? 2 : 0);
-    return step == 0 ? 1.0 : step == 1 ? 0.75 : step == 2 ? 0.4 : 0.0;
+    vec3 m = pos + uCamFrac.xyz + uMap.xyz - 0.5;
+    ivec3 b = ivec3(floor(m));
+    vec3 f = m - floor(m);
+    float sum = 0.0, wsum = 0.0;
+    for (int i = 0; i < 8; i++) {
+        ivec3 o = ivec3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+        ivec3 c = b + o;
+        if (mapBit(false, c)) continue;
+        vec3 wv = mix(1.0 - f, f, vec3(o));
+        float w = wv.x * wv.y * wv.z;
+        sum += w * skyStepFactor(c);
+        wsum += w;
+    }
+    if (wsum < 1e-4) return skyStepFactor(ivec3(floor(pos + uCamFrac.xyz + uMap.xyz)));
+    return sum / wsum;
 }
 
 // fraction of a 2x2 neighbourhood of the cached terrain map that is in shadow (same filter as the hard player style)

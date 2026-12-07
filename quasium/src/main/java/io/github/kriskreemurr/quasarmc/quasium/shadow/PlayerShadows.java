@@ -123,6 +123,13 @@ public final class PlayerShadows {
 
     /** players that cast a shadow last frame: vanilla's round blob under them is hidden */
     private static java.util.Set<Integer> casting = java.util.Set.of();
+    // player map reuse (every other frame above ~120 FPS)
+    private static long lastRenderNs;
+    private static boolean mapFresh;
+    private static Matrix4f mapView, mapProj;
+    private static Vec3 mapSunPos;
+    private static int mapCasters, mapReuses;
+    private static java.util.Set<Integer> mapCasting = java.util.Set.of();
     private static final java.util.Set<Integer> castingNext = new java.util.HashSet<>();
 
     // F3 stats, averaged over ~half a second
@@ -299,62 +306,83 @@ public final class PlayerShadows {
         int casters = 0;
         boolean blockOn = QuasiumConfig.blockShadows;
         if (blockOn) blocks.update(level, cam);
-        List<? extends Entity> players = level.players();
-        for (Entity p : players) {
-            if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r2) continue;
-            // without block shadows a player in shade would cast onto shaded ground; with them, the shadows merge
-            if (!blockOn && !seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
-            EntityRenderState state = extract(mc, erd, p, partialTick);
-            stripForShadowMap(state);
-            // move the caster (in the shadow map only) to the nearest receiver pixel on the ground grid: the shadow then
-            // slides as one rigid shape in whole pixels instead of re-rasterizing at a fresh sub-pixel offset every
-            // frame, which made its outline "boil" while moving. At most half a pixel (1/64 block at 32x).
-            // (pixel styles only; the hard style in use follows the player smoothly)
-            boolean grid = STYLE <= 1;
-            double gx = grid ? Math.round(state.x * texelsPerBlock) / (double) texelsPerBlock : state.x;
-            double gz = grid ? Math.round(state.z * texelsPerBlock) / (double) texelsPerBlock : state.z;
-            erd.submit(state, sunCam, gx - sunPos.x, state.y - sunPos.y, gz - sunPos.z, pose, storage);
-            castingNext.add(p.getId());
-            casters++;
-        }
-        if (casters == 0 && !blockOn) return 0;
-
-        // --- draw the shadow map ----------------------------------------------------------------------------------
+        // Above ~120 FPS the player map (and the avatars it re-extracts, e.g. Figura models) is redrawn every other
+        // frame; the frame in between reuses it with the sun camera it was drawn with, so it stays world-anchored.
+        long nowNs = System.nanoTime();
+        boolean fast = lastRenderNs != 0L && nowNs - lastRenderNs < 8_333_333L;
+        lastRenderNs = nowNs;
+        boolean reuse = fast && mapFresh && !withPlayerData && mapView != null && mapSize == size;
         GpuDevice device = RenderSystem.getDevice();
         CommandEncoder encoder = device.createCommandEncoder();
-        ensureTarget(device, size);
-        encoder.clearColorAndDepthTextures(color, new Vector4f(0f, 0f, 0f, 0f), depth, 0.0);
-        if (casters > 0) {
-        GpuBufferSlice projSlice;
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            ByteBuffer pb = stack.calloc(64);
-            proj.get(pb);
-            projSlice = encoder.transientMemory().uploadGpu(pb, 256, GpuBuffer.USAGE_UNIFORM);
-        }
-        RenderSystem.backupProjectionMatrix();
-        Matrix4fStack modelView = RenderSystem.getModelViewStack();
-        modelView.pushMatrix();
-        try {
-            RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
-            modelView.set(view);
+        if (reuse) {
+            castingNext.addAll(mapCasting);
+            casters = mapCasters;
+            mapFresh = false;
+            mapReuses++;
+            if (casters == 0 && !blockOn) return 0;
+        } else {
+            mapFresh = false;
+            List<? extends Entity> players = level.players();
+            for (Entity p : players) {
+                if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r2) continue;
+                // without block shadows a player in shade would cast onto shaded ground; with them, the shadows merge
+                if (!blockOn && !seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
+                EntityRenderState state = extract(mc, erd, p, partialTick);
+                stripForShadowMap(state);
+                // move the caster (in the shadow map only) to the nearest receiver pixel on the ground grid: the shadow then
+                // slides as one rigid shape in whole pixels instead of re-rasterizing at a fresh sub-pixel offset every
+                // frame, which made its outline "boil" while moving. At most half a pixel (1/64 block at 32x).
+                // (pixel styles only; the hard style in use follows the player smoothly)
+                boolean grid = STYLE <= 1;
+                double gx = grid ? Math.round(state.x * texelsPerBlock) / (double) texelsPerBlock : state.x;
+                double gz = grid ? Math.round(state.z * texelsPerBlock) / (double) texelsPerBlock : state.z;
+                erd.submit(state, sunCam, gx - sunPos.x, state.y - sunPos.y, gz - sunPos.z, pose, storage);
+                castingNext.add(p.getId());
+                casters++;
+            }
+            if (casters == 0 && !blockOn) return 0;
+
+            // --- draw the shadow map ----------------------------------------------------------------------------------
+            ensureTarget(device, size);
+            encoder.clearColorAndDepthTextures(color, new Vector4f(0f, 0f, 0f, 0f), depth, 0.0);
             if (casters > 0) {
-            FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
-            try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow map", colorView,
-                    Optional.empty(), depthView, OptionalDouble.empty())) {
-                RenderSystem.bindDefaultUniforms(pass);
-                frame.executeSolid(pass);
-                // player skins (and many Figura parts) use the translucent entity pipeline; its alpha cut-out still
-                // drops fully transparent pixels
-                frame.executeTranslucent(pass);
+            GpuBufferSlice projSlice;
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                ByteBuffer pb = stack.calloc(64);
+                proj.get(pb);
+                projSlice = encoder.transientMemory().uploadGpu(pb, 256, GpuBuffer.USAGE_UNIFORM);
+            }
+            RenderSystem.backupProjectionMatrix();
+            Matrix4fStack modelView = RenderSystem.getModelViewStack();
+            modelView.pushMatrix();
+            try {
+                RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
+                modelView.set(view);
+                if (casters > 0) {
+                FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
+                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow map", colorView,
+                        Optional.empty(), depthView, OptionalDouble.empty())) {
+                    RenderSystem.bindDefaultUniforms(pass);
+                    frame.executeSolid(pass);
+                    // player skins (and many Figura parts) use the translucent entity pipeline; its alpha cut-out still
+                    // drops fully transparent pixels
+                    frame.executeTranslucent(pass);
+                } finally {
+                    frame.close();
+                }
+                }
             } finally {
-                frame.close();
+                modelView.popMatrix();
+                RenderSystem.restoreProjectionMatrix();
             }
-            }
-        } finally {
-            modelView.popMatrix();
-            RenderSystem.restoreProjectionMatrix();
+            } // casters > 0
+        mapView = view;
+        mapProj = proj;
+        mapSunPos = sunPos;
+        mapCasters = casters;
+        mapCasting = java.util.Set.copyOf(castingNext);
+        mapFresh = true;
         }
-        } // casters > 0
 
         // --- cached terrain map ------------------------------------------------------------------------------------
         if (blockOn) updateTerrain(main, level, cam, time, device, encoder);
@@ -378,8 +406,8 @@ public final class PlayerShadows {
 
         // --- apply to the screen ----------------------------------------------------------------------------------
         // camera-relative world position -> shadow-map clip space
-        Matrix4f shadowViewProj = new Matrix4f(proj).mul(view)
-                .translate((float) (cam.x - sunPos.x), (float) (cam.y - sunPos.y), (float) (cam.z - sunPos.z));
+        Matrix4f shadowViewProj = new Matrix4f(mapProj).mul(mapView)
+                .translate((float) (cam.x - mapSunPos.x), (float) (cam.y - mapSunPos.y), (float) (cam.z - mapSunPos.z));
         Matrix4f invViewProj = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
         float fx = (float) (cam.x - Math.floor(cam.x));
         float fy = (float) (cam.y - Math.floor(cam.y));
@@ -872,8 +900,11 @@ public final class PlayerShadows {
             double secs = (now - windowStart) / 1e9;
             int redraws = terrainRedraws;
             terrainRedraws = 0;
-            line = String.format("Shadows: on, terrain map %.1f redraws/s, %.1f casters, CPU %.3f ms",
-                    redraws / secs, sumCasters / (double) frames, sumNs / 1e6 / frames);
+            int reuses = mapReuses;
+            mapReuses = 0;
+            line = String.format("Shadows: on, terrain map %.1f redraws/s, %.1f casters, player map reused %d%%, CPU %.3f ms",
+                    redraws / secs, sumCasters / (double) frames, frames > 0 ? Math.round(100.0 * reuses / frames) : 0,
+                    sumNs / 1e6 / frames);
         }
         sumNs = sumCasters = frames = 0;
         windowStart = now;
