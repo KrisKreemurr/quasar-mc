@@ -25,6 +25,8 @@ public class QuasiumDebugEntry implements DebugScreenEntry {
         displayer.addLine(io.github.kriskreemurr.quasarmc.quasium.framegen.FrameGen.f3Line());
         String portals = portalLine();
         if (portals != null) displayer.addLine(portals);
+        String train = trainLine();
+        if (train != null) displayer.addLine(train);
     }
 
     // Quasar Immersive Portals' timing line, looked up by name so Quasium does not depend on the portal mod
@@ -47,6 +49,30 @@ public class QuasiumDebugEntry implements DebugScreenEntry {
             return (String) portalLineMethod.invoke(null);
         } catch (Throwable t) {
             portalLineMethod = null;
+            return null;
+        }
+    }
+
+    // Quasar Create's train smoothness line, looked up by name so Quasium does not depend on Create
+    private static java.lang.reflect.Method trainLineMethod;
+    private static boolean trainLookupDone;
+
+    private static String trainLine() {
+        if (!trainLookupDone) {
+            trainLookupDone = true;
+            try {
+                Class<?> c = Class.forName("com.simibubi.create.content.trains.entity.TrainJitterStats", false,
+                        QuasiumDebugEntry.class.getClassLoader());
+                trainLineMethod = c.getMethod("f3Line");
+            } catch (Throwable ignored) {
+                trainLineMethod = null;
+            }
+        }
+        if (trainLineMethod == null) return null;
+        try {
+            return (String) trainLineMethod.invoke(null);
+        } catch (Throwable t) {
+            trainLineMethod = null;
             return null;
         }
     }
