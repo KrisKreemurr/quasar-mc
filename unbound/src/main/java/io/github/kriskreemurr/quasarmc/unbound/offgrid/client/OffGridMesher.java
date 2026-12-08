@@ -145,16 +145,17 @@ final class OffGridMesher {
             float minZ = Float.MAX_VALUE;
             for (int v = 0; v < 4; v++) minZ = Math.min(minZ, quad.position(v).z());
             if (minZ >= POST_EDGE) return; // a post face, not a rail
-            float[] lz = new float[4], nlz = new float[4], us = new float[4], vs = new float[4];
+            float[] lz = new float[4], nlz = new float[4], us = new float[4], vs = new float[4], other = new float[4];
             for (int v = 0; v < 4; v++) {
                 lz[v] = quad.position(v).z() - 0.5f;
+                other[v] = quad.position(v).x() + quad.position(v).y() * 7.31f; // any change across the rail
                 nlz[v] = lz[v] < 0 ? lz[v] * stretch : lz[v];
                 long uv = quad.packedUV(v);
                 us[v] = UVPair.unpackU(uv);
                 vs[v] = UVPair.unpackV(uv);
             }
-            extend(lz, nlz, us);
-            extend(lz, nlz, vs);
+            extend(lz, nlz, other, us);
+            extend(lz, nlz, other, vs);
             VertexConsumer buf = ctx.getOrCreateChunkBuffer(quad.materialInfo().layer());
             Vector3fc n = quad.direction().getUnitVec3f();
             float nx = n.x() * fux + n.z() * fvx, nz = n.x() * fuz + n.z() * fvz;
@@ -176,13 +177,14 @@ final class OffGridMesher {
      * along the rail and re-lay it from the vertex with the smallest value, so it only grows (no stretching, and it
      * never runs below where the original started).
      */
-    private static void extend(float[] lz, float[] nlz, float[] t) {
-        // rate of t along the rail, from two vertices at different positions along it
+    private static void extend(float[] lz, float[] nlz, float[] other, float[] t) {
+        // rate of t along the rail, from two vertices that differ ONLY along it (an edge running lengthwise):
+        // a diagonal pair would mix in the change across the rail and skew the texture
         float rate = 0;
         boolean found = false;
         for (int i = 0; i < 4 && !found; i++) {
             for (int j = i + 1; j < 4; j++) {
-                if (Math.abs(lz[i] - lz[j]) > 1e-4f) {
+                if (Math.abs(lz[i] - lz[j]) > 1e-4f && Math.abs(other[i] - other[j]) < 1e-4f) {
                     rate = (t[i] - t[j]) / (lz[i] - lz[j]);
                     found = true;
                     break;
