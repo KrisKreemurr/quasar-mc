@@ -13,8 +13,9 @@ import java.nio.ByteOrder;
 
 /**
  * Quasium block shadows, stage 1: a 64x64x64-block map around the camera, 1 bit per block, in two layers:
- * <b>solid</b> (full collision cube that blocks light) and <b>leaves</b>. The shadow pass marches a ray from each
- * pixel towards the sun through it. Slabs, stairs, fences, plants, glass and LittleTiles are not in it yet.
+ * <b>solid</b> (full collision cube that blocks light) and <b>leaves</b>. No longer what casts the shadows (the
+ * terrain meshes drawn from the sun do, see PlayerShadows): it tells the terrain maps when blocks changed
+ * ({@link #editVersion}) and fades the shadow out by sky light in caves and indoors.
  *
  * <p>Built per chunk section (16x16x16). The map's origin moves in whole sections as the camera moves; sections still
  * inside the map are kept, new ones are read first, and a few sections are re-read every frame round-robin so block

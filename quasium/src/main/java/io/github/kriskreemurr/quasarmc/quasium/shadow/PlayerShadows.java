@@ -837,7 +837,7 @@ public final class PlayerShadows {
             RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
             modelView.set(view);
             drawTerrain(c, m.colorView, m.depthView, m.size,
-                    (int) Math.ceil((m.sunDistance + m.coverage) / 16.0) + 1);
+                    (int) Math.ceil((m.sunDistance + m.coverage) / 16.0) + 1, (float) sx, (float) sy);
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
@@ -858,16 +858,17 @@ public final class PlayerShadows {
     // Quasar Meshelium's portal-view hook: draws the resident opaque terrain from any camera
     private static java.lang.reflect.Method drawTerrainMethod;
     private static java.lang.reflect.Field renderDistanceField;
+    private static java.lang.reflect.Field lightFacingField, lightXField, lightYField, lightZField;
     private static boolean terrainLooked;
     static int lastTerrainSections;
 
     private static void drawTerrain(CameraRenderState sunCam, GpuTextureView colorTarget, GpuTextureView depthTarget,
-                                    int size, int reachChunks) {
-        drawTerrainImpl(sunCam, colorTarget, depthTarget, size, reachChunks);
+                                    int size, int reachChunks, float lightX, float lightY) {
+        drawTerrainImpl(sunCam, colorTarget, depthTarget, size, reachChunks, lightX, lightY);
     }
 
     private static void drawTerrainImpl(CameraRenderState sunCam, GpuTextureView colorTarget, GpuTextureView depthTarget,
-                                    int size, int reachChunks) {
+                                    int size, int reachChunks, float lightX, float lightY) {
         if (!terrainLooked) {
             terrainLooked = true;
             try {
@@ -876,6 +877,14 @@ public final class PlayerShadows {
                 drawTerrainMethod = hook.getMethod("drawTerrain", CameraRenderState.class, GpuTextureView.class,
                         GpuTextureView.class, int.class, int.class);
                 renderDistanceField = hook.getField("portalRenderDistance");
+                try {
+                    lightFacingField = hook.getField("lightFacing");
+                    lightXField = hook.getField("lightX");
+                    lightYField = hook.getField("lightY");
+                    lightZField = hook.getField("lightZ");
+                } catch (Throwable old) {
+                    lightFacingField = null; // older Quasar Meshelium: camera-side face culling (hill tops can leak)
+                }
             } catch (Throwable t) {
                 drawTerrainMethod = null;
                 Quasium.LOGGER.info("[Quasium] block shadows need Quasar Meshelium's terrain hook ({})", t.toString());
@@ -889,6 +898,14 @@ public final class PlayerShadows {
                 previous = renderDistanceField.getInt(null);
                 renderDistanceField.setInt(null, reachChunks);
             }
+            // keep faces by the sun's direction: Meshelium's camera-side test dropped the sun-facing tops of terrain
+            // higher than the sun camera (low sun, mountains, ravine rims), so hills didn't shade what they should
+            if (lightFacingField != null) {
+                lightXField.setFloat(null, lightX);
+                lightYField.setFloat(null, lightY);
+                lightZField.setFloat(null, 0f);
+                lightFacingField.setBoolean(null, true);
+            }
             drawTerrainMethod.invoke(null, sunCam, colorTarget, depthTarget, size, size);
         } catch (Throwable t) {
             drawTerrainMethod = null;
@@ -896,6 +913,7 @@ public final class PlayerShadows {
         } finally {
             try {
                 if (renderDistanceField != null) renderDistanceField.setInt(null, previous);
+                if (lightFacingField != null) lightFacingField.setBoolean(null, false);
             } catch (Throwable ignored) {
             }
         }
