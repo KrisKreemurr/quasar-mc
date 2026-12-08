@@ -509,6 +509,7 @@ public final class OffGrid {
             OffGridChunkData d = data(level, ChunkPos.getX(key), ChunkPos.getZ(key));
             if (d == null) continue;
             for (OffGridPiece p : d.pieces()) {
+                if (isFence(p.state())) continue; // like vanilla fences: they stay up when the block under them goes
                 if (!supported(level, p.x(), p.y(), p.z(), p.yaw(), p.state())) remove(level, p, true);
             }
         }
@@ -607,7 +608,22 @@ public final class OffGrid {
         BlockState[] hit = {null};
         forPieces(e.level(), b.minX - 2, b.minZ - 2, b.maxX + 2, b.maxZ + 2, p -> {
             double h = collisionHeight(p.state());
-            if (hit[0] == null && feet > p.y() + h - HEIGHT - 0.01 && feet < p.y() + h + 0.02 && overlapRect(p, cx, cz, hx, hz)) hit[0] = p.state();
+            if (hit[0] != null || feet <= p.y() + h - HEIGHT - 0.01 || feet >= p.y() + h + 0.02) return;
+            if (overlapRect(p, cx, cz, hx, hz)) {
+                hit[0] = p.state();
+                return;
+            }
+            // standing on a fence's rails: the rail is a thin rectangle from post to post
+            if (isFence(p.state())) {
+                for (OffGridPiece q : links(e.level(), p)) {
+                    double dx = q.x() - p.x(), dz = q.z() - p.z(), len = Math.hypot(dx, dz);
+                    float yaw = (float) Math.toDegrees(Math.atan2(dx, dz));
+                    if (overlap((p.x() + q.x()) / 2, (p.z() + q.z()) / 2, yaw, RAIL_HALF, len / 2, cx, cz, 0, hx, hz)) {
+                        hit[0] = p.state();
+                        return;
+                    }
+                }
+            }
         });
         return hit[0];
     }
