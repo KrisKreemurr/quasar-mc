@@ -246,6 +246,11 @@ public final class OffGridClient {
                 if (off < best) { best = off; base = away; }
             }
         }
+        // the line's direction goes back onto the turn-step angles (multiples of 1/5/15 degrees): a post forced into
+        // place by hand (Alt) is never exactly in line, and "straight on" from it would carry its small error along;
+        // this way the next snapped post straightens the line again
+        double stepRad = Math.toRadians(STEPS[step]);
+        base = Math.round(base / stepRad) * stepRad;
         double a = base + Math.toRadians(fenceTurn);
         gx = near.x() + Math.cos(a) * OffGrid.LINK_MIN;
         gz = near.z() + Math.sin(a) * OffGrid.LINK_MIN;
