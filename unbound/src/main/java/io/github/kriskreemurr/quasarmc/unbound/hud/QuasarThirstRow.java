@@ -33,7 +33,8 @@ public final class QuasarThirstRow {
     private static final Identifier BLINKING = sprite("thirst_blinking");
     private static final Identifier FULL = sprite("thirst_full");
     private static final Identifier HALF = sprite("thirst_half");
-    /** Fill by quarters of a drop (index 0 unused). A drop is 2 points, so a quarter is half a point. */
+    /** Fill by quarters of a drop (index 0 unused). A drop is 2 points, so a quarter is half a point.
+     *  Partial drops drain top-down like a glass of water (wavy surface line). */
     private static final Identifier[] FILL = { null, sprite("thirst_quarter"), HALF, sprite("thirst_3quarters"), FULL };
 
     /** Jiggle at this many points or fewer (3 droplets). */
