@@ -49,11 +49,6 @@ public final class QuasiumConfig {
     public static volatile boolean backgroundMusic = false;
     /** Jukebox songs play through an "old speaker" band-pass filter. Config file only. */
     public static volatile boolean jukeboxFilter = true;
-    /**
-     * Inventory/hotbar items at odd GUI scales: drawn at the next even scale and smoothly scaled down
-     * ("sharp bilinear"), so 32x item textures keep even pixel sizes at GUI scale 3 / 5.
-     */
-    public static volatile boolean sharpItems = true;
 
     /** NVIDIA DLSS Frame Generation: 0 off, 1 = 2x, 2 = 3x, 3 = 4x (3x/4x need an RTX 50; clamped to what the GPU can).
      * Switching it on the first time needs a restart: Streamline has to be in place before Vulkan starts. */
@@ -105,7 +100,6 @@ public final class QuasiumConfig {
             selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
             backgroundMusic = Boolean.parseBoolean(p.getProperty("backgroundMusic", "false"));
             jukeboxFilter = Boolean.parseBoolean(p.getProperty("jukeboxFilter", "true"));
-            sharpItems = Boolean.parseBoolean(p.getProperty("sharpItems", "true"));
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
             contrast = clamp(Integer.parseInt(p.getProperty("contrast", "100")), 50, 150);
             whiteness = clamp(Integer.parseInt(p.getProperty("whiteness", "40")), 0, 100);
@@ -134,7 +128,6 @@ public final class QuasiumConfig {
         p.setProperty("smoothCamera", Integer.toString(smoothCamera));
         p.setProperty("backgroundMusic", Boolean.toString(backgroundMusic));
         p.setProperty("jukeboxFilter", Boolean.toString(jukeboxFilter));
-        p.setProperty("sharpItems", Boolean.toString(sharpItems));
         p.setProperty("saturation", Integer.toString(saturation));
         p.setProperty("contrast", Integer.toString(contrast));
         p.setProperty("whiteness", Integer.toString(whiteness));

@@ -7,7 +7,6 @@
     "BlockEntityRenderDispatcherTintMixin",
     "BlockEntityRenderStateTintMixin",
     "BlockStateShadeMixin",
-    "ChannelAccessor",
     "CompiledSectionMeshMixin",
     "DebugScreenEntriesAccessor",
     "EntityLightHolderMixin",
@@ -16,21 +15,21 @@
     "EntityRenderDispatcherTintMixin",
     "EntityRenderStateTintMixin",
     "EntityRendererLightMixin",
-    "GuiItemSharpScaleMixin",
     "LevelExtractorMixin",
     "LevelRendererMixin",
     "LightCoordsUtilMixin",
     "ModelBlockRendererMovingMixin",
-    "MouseHandlerSmoothMixin",
     "MovingBlockTintMixin",
     "RenderSectionRegionAccessor",
     "RenderSectionRegionSeqMixin",
     "SectionCompilerMixin",
     "SectionCompilerResultsMixin",
     "SectionCopyAccessor",
-    "SoundOptionsNoMusicMixin",
     "SubmitNodeCollectionTintMixin",
-    "VideoSettingsScreenMixin"
+    "VideoSettingsScreenMixin",
+    "MouseHandlerSmoothMixin",
+    "ChannelAccessor",
+    "SoundOptionsNoMusicMixin"
   ],
   "injectors": {
     "defaultRequire": 1
