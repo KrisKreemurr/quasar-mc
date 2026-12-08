@@ -35,7 +35,10 @@ import org.joml.Vector3fc;
 final class OffGridMesher {
     private OffGridMesher() {}
 
-    private record Prepared(OffGridPiece piece, List<OffGrid.Part> parts, List<BlockStateModel> models) {}
+    /** rails: for a fence post, its linked neighbours (each post draws the half rail toward each of them) */
+    private record Prepared(OffGridPiece piece, List<OffGrid.Part> parts, List<BlockStateModel> models,
+                            List<OffGridPiece> links, @org.jspecify.annotations.Nullable BlockState railState,
+                            @org.jspecify.annotations.Nullable BlockStateModel railModel) {}
 
     /** main thread, when a section is about to be rebuilt: pick its pieces and add a renderer for the build thread */
     static void onSectionRebuild(AddSectionGeometryEvent e) {
@@ -54,7 +57,13 @@ final class OffGridMesher {
             List<OffGrid.Part> parts = OffGrid.parts(p.state());
             List<BlockStateModel> ms = new ArrayList<>();
             for (OffGrid.Part part : parts) ms.add(models.get(part.state()));
-            mine.add(new Prepared(p, parts, ms));
+            if (OffGrid.isFence(p.state())) {
+                // the vanilla fence model with its north side: we take only the rail quads from it
+                BlockState rail = p.state().getBlock().defaultBlockState().setValue(net.minecraft.world.level.block.FenceBlock.NORTH, true);
+                mine.add(new Prepared(p, parts, ms, OffGrid.links(level, p), rail, models.get(rail)));
+            } else {
+                mine.add(new Prepared(p, parts, ms, List.of(), null, null));
+            }
         }
         if (mine.isEmpty()) return;
         boolean ao = mc.options.ambientOcclusion().get();
@@ -106,6 +115,86 @@ final class OffGridMesher {
             double px = p.x() + part.u() * a[0] + part.v() * a[2], pz = p.z() + part.u() * a[1] + part.v() * a[3];
             meshPart(ctx, renderer, origin, p, part.state(), pr.models().get(i), px, pz, a);
         }
+        for (OffGridPiece q : pr.links()) meshRail(ctx, renderer, origin, p, pr.railState(), pr.railModel(), q);
+    }
+
+    /** a fence post is 4 pixels square around the block centre; anything reaching past it is part of a rail */
+    private static final float POST_EDGE = 6f / 16f - 1e-3f;
+
+    /**
+     * Half a rail, from this post to the middle of the gap to the next one: the vanilla north rail (which runs from
+     * the post centre to the block edge, half a block) turned toward the neighbour and made longer to reach the
+     * middle. The texture is extended, not stretched: along the rail, UVs keep their pixels-per-block, growing from
+     * the end with the smallest UV (stays inside the plank texture: a 1.5-block link needs about 13 of 16 pixels).
+     */
+    private static void meshRail(AddSectionGeometryEvent.SectionRenderingContext ctx, ModelBlockRenderer renderer, BlockPos origin,
+                                 OffGridPiece p, BlockState state, BlockStateModel model, OffGridPiece q) {
+        double dx = q.x() - p.x(), dz = q.z() - p.z(), len = Math.hypot(dx, dz);
+        if (len < 1e-3) return;
+        // local -z points at the neighbour: v = (sin r, cos r) = -(dx, dz) / len
+        double vx0 = -dx / len, vz0 = -dz / len;
+        float ux = (float) -vz0, uz = (float) vx0, vx = (float) vx0, vz = (float) vz0;
+        // u = (c, -s), v = (s, c) for yaw r: with v = (s, c), u = (c, -s) = (vz, -vx)
+        ux = (float) vz0;
+        uz = (float) -vx0;
+        float stretch = (float) (len / 2.0 / 0.5); // half the gap, vanilla half rail is 0.5 long
+        BlockPos cell = p.cell();
+        float cx = (float) (p.x() - origin.getX()), cy = (float) (p.y() - origin.getY()), cz = (float) (p.z() - origin.getZ());
+        final float fux = ux, fuz = uz, fvx = vx, fvz = vz;
+        BlockQuadOutput out = (x, y, z, quad, instance) -> {
+            float minZ = Float.MAX_VALUE;
+            for (int v = 0; v < 4; v++) minZ = Math.min(minZ, quad.position(v).z());
+            if (minZ >= POST_EDGE) return; // a post face, not a rail
+            float[] lz = new float[4], nlz = new float[4], us = new float[4], vs = new float[4];
+            for (int v = 0; v < 4; v++) {
+                lz[v] = quad.position(v).z() - 0.5f;
+                nlz[v] = lz[v] < 0 ? lz[v] * stretch : lz[v];
+                long uv = quad.packedUV(v);
+                us[v] = UVPair.unpackU(uv);
+                vs[v] = UVPair.unpackV(uv);
+            }
+            extend(lz, nlz, us);
+            extend(lz, nlz, vs);
+            VertexConsumer buf = ctx.getOrCreateChunkBuffer(quad.materialInfo().layer());
+            Vector3fc n = quad.direction().getUnitVec3f();
+            float nx = n.x() * fux + n.z() * fvx, nz = n.x() * fuz + n.z() * fvz;
+            for (int v = 0; v < 4; v++) {
+                Vector3fc pos = quad.position(v);
+                float lx = pos.x() - 0.5f;
+                float wx = cx + lx * fux + nlz[v] * fvx, wz = cz + lx * fuz + nlz[v] * fvz;
+                int light = lightAt(ctx.getRegion(), origin.getX() + wx, cell.getY(), origin.getZ() + wz);
+                buf.addVertex(wx, cy + pos.y(), wz,
+                        ARGB.multiply(instance.getColor(v), quad.bakedColors().color(v)),
+                        us[v], vs[v], instance.overlayCoords(), light, nx, n.y(), nz);
+            }
+        };
+        renderer.tesselateBlock(out, 0f, 0f, 0f, ctx.getRegion(), cell, state, model, state.getSeed(cell));
+    }
+
+    /**
+     * One texture coordinate of a quad's 4 vertices, after the rail got longer (lz -> nlz): keep its rate per block
+     * along the rail and re-lay it from the vertex with the smallest value, so it only grows (no stretching, and it
+     * never runs below where the original started).
+     */
+    private static void extend(float[] lz, float[] nlz, float[] t) {
+        // rate of t along the rail, from two vertices at different positions along it
+        float rate = 0;
+        boolean found = false;
+        for (int i = 0; i < 4 && !found; i++) {
+            for (int j = i + 1; j < 4; j++) {
+                if (Math.abs(lz[i] - lz[j]) > 1e-4f) {
+                    rate = (t[i] - t[j]) / (lz[i] - lz[j]);
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found || Math.abs(rate) < 1e-9f) return;
+        int anchor = 0;
+        for (int i = 1; i < 4; i++) if (t[i] < t[anchor]) anchor = i;
+        float base = t[anchor] - rate * nlz[anchor];
+        // the anchor keeps its value; the others follow the same rate from it
+        for (int i = 0; i < 4; i++) t[i] = base + rate * nlz[i] + (t[anchor] - (base + rate * nlz[anchor]));
     }
 
     private static void meshPart(AddSectionGeometryEvent.SectionRenderingContext ctx, ModelBlockRenderer renderer, BlockPos origin,

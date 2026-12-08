@@ -28,6 +28,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.CarpetBlock;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -68,10 +70,74 @@ public final class OffGrid {
     /** a bed: 1 block wide (local x), 2 long (local z, head towards +z), 9 pixels tall */
     static final double BED_HALF_LEN = 1.0, BED_HEIGHT = 9.0 / 16.0;
 
+    /** a fence post: 4 pixels square, a block tall (collision 1.5 blocks like vanilla) */
+    static final double POST_HALF = 2.0 / 16.0, FENCE_COLLISION = 1.5;
+    /** off-grid fence posts link to each other from 1 block (vanilla spacing) to 1.5 (a 45 degree step is 1.41) */
+    public static final double LINK_MIN = 1.0, LINK_MAX = 1.5;
+    /** two rails from one post must be at least this far apart in angle (no zigzags / doubled rails) */
+    static final double LINK_MIN_ANGLE = Math.toRadians(45.0);
+    /** a rail is 2 pixels thick (collision) */
+    static final double RAIL_HALF = 1.0 / 16.0;
+
     /** footprint and height of a piece: {half width (local x), half length (local z), height} */
     public static double[] dims(BlockState state) {
         if (state.getBlock() instanceof BedBlock) return new double[] {HALF, BED_HALF_LEN, BED_HEIGHT};
+        if (isFence(state)) return new double[] {POST_HALF, POST_HALF, 1.0};
         return new double[] {HALF, HALF, HEIGHT};
+    }
+
+    /** how tall a piece is for walking into it: fences are 1.5 blocks like vanilla, the rest their model height */
+    public static double collisionHeight(BlockState state) {
+        return isFence(state) ? FENCE_COLLISION : dims(state)[2];
+    }
+
+    public static boolean isFence(BlockState state) {
+        return state.getBlock() instanceof FenceBlock;
+    }
+
+    /** two fences that join like vanilla: same "family" (wooden with wooden, nether brick with nether brick) */
+    static boolean sameFence(BlockState a, BlockState b) {
+        return isFence(a) && isFence(b) && a.is(BlockTags.WOODEN_FENCES) == b.is(BlockTags.WOODEN_FENCES);
+    }
+
+    /**
+     * The posts this post links to, picked from its side: same fence family, same height, 1 to 1.5 blocks away,
+     * nearest first, skipping any that would come within 45 degrees of a rail already picked; at most 4.
+     */
+    private static List<OffGridPiece> pick(Level level, OffGridPiece p) {
+        List<OffGridPiece> cand = new ArrayList<>();
+        forPieces(level, p.x() - LINK_MAX - 0.1, p.z() - LINK_MAX - 0.1, p.x() + LINK_MAX + 0.1, p.z() + LINK_MAX + 0.1, q -> {
+            if (q == p || !sameFence(p.state(), q.state()) || Math.abs(q.y() - p.y()) > EPS) return;
+            double d = Math.hypot(q.x() - p.x(), q.z() - p.z());
+            if (d >= LINK_MIN - EPS && d <= LINK_MAX + EPS) cand.add(q);
+        });
+        cand.sort(java.util.Comparator.comparingDouble((OffGridPiece q) -> Math.hypot(q.x() - p.x(), q.z() - p.z()))
+                .thenComparingDouble(OffGridPiece::x).thenComparingDouble(OffGridPiece::z));
+        List<OffGridPiece> out = new ArrayList<>();
+        List<Double> angles = new ArrayList<>();
+        for (OffGridPiece q : cand) {
+            double a = Math.atan2(q.z() - p.z(), q.x() - p.x());
+            boolean ok = true;
+            for (double b : angles) {
+                double diff = Math.abs(Math.IEEEremainder(a - b, Math.PI * 2));
+                if (diff < LINK_MIN_ANGLE - 1e-6) { ok = false; break; }
+            }
+            if (!ok) continue;
+            out.add(q);
+            angles.add(a);
+            if (out.size() == 4) break;
+        }
+        return out;
+    }
+
+    /** the posts this fence post is joined to: both posts must pick each other, so both ends always agree */
+    public static List<OffGridPiece> links(Level level, OffGridPiece p) {
+        if (!isFence(p.state())) return List.of();
+        List<OffGridPiece> out = new ArrayList<>();
+        for (OffGridPiece q : pick(level, p)) {
+            if (pick(level, q).contains(p)) out.add(q);
+        }
+        return out;
     }
 
     public static boolean isBed(BlockState state) {
@@ -83,6 +149,7 @@ public final class OffGrid {
 
     /** the block models a piece is drawn from: a bed is its foot and head halves (head towards +v) */
     public static List<Part> parts(BlockState state) {
+        if (isFence(state)) return List.of(new Part(state.getBlock().defaultBlockState(), 0, 0));
         if (state.getBlock() instanceof BedBlock) {
             BlockState base = state.setValue(BedBlock.FACING, Direction.SOUTH).setValue(BedBlock.OCCUPIED, false);
             return List.of(new Part(base.setValue(BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.FOOT), 0, -0.5),
@@ -219,7 +286,12 @@ public final class OffGrid {
     /** an item that can be placed off-grid (carpets and beds so far). The off-grid keys and hints only exist while
      *  you hold one. */
     public static boolean canGoOffGrid(ItemStack stack) {
-        return isCarpet(stack) || isBedItem(stack);
+        return isCarpet(stack) || isBedItem(stack) || isFenceItem(stack);
+    }
+
+    /** a fence that can go off-grid (post to post at any angle) */
+    public static boolean isFenceItem(ItemStack stack) {
+        return stack.getItem() instanceof BlockItem bi && bi.getBlock() instanceof FenceBlock;
     }
 
     /** to the 1-pixel grid */
@@ -362,13 +434,20 @@ public final class OffGrid {
         }
         // other off-grid pieces whose height range meets this one's
         String[] why = {null};
+        if (isFence(piece)) {
+            forPieces(level, x - LINK_MIN, z - LINK_MIN, x + LINK_MIN, z + LINK_MIN, p -> {
+                if (why[0] == null && isFence(p.state()) && Math.abs(p.y() - y) < 1.0
+                        && Math.hypot(p.x() - x, p.z() - z) < LINK_MIN - EPS) why[0] = "too close to another post (1 block)";
+            });
+            if (why[0] != null) return why[0];
+        }
         double search = reach + 1.5;
         forPieces(level, x - search, z - search, x + search, z + search, p -> {
             if (why[0] != null) return;
             double[] pd = dims(p.state());
             if (p.y() + pd[2] <= y + EPS || p.y() >= top - EPS) return;
             if (overlap(x, z, yaw, d[0], d[1], p.x(), p.z(), p.yaw(), pd[0], pd[1])) {
-                why[0] = isBed(p.state()) ? "overlaps a bed" : "overlaps a carpet";
+                why[0] = isBed(p.state()) ? "overlaps a bed" : isFence(p.state()) ? "overlaps a post" : "overlaps a carpet";
             }
         });
         return why[0];
@@ -490,8 +569,24 @@ public final class OffGrid {
         double cx = (area.minX + area.maxX) / 2, cz = (area.minZ + area.maxZ) / 2;
         double hx = (area.maxX - area.minX) / 2, hz = (area.maxZ - area.minZ) / 2;
         forPieces(level, area.minX - 2, area.minZ - 2, area.maxX + 2, area.maxZ + 2, p -> {
-            double h = dims(p.state())[2];
+            double h = collisionHeight(p.state());
             if (p.y() + h < area.minY - 1e-7 || p.y() > area.maxY + 1e-7) return;
+            if (isFence(p.state())) {
+                // rails: a row of small boxes along each rail (only the ones touching the area), owned by one end
+                for (OffGridPiece q : links(level, p)) {
+                    if (q.x() < p.x() || (q.x() == p.x() && q.z() < p.z())) continue;
+                    double dx = q.x() - p.x(), dz = q.z() - p.z(), len = Math.hypot(dx, dz);
+                    int n = (int) Math.ceil(len * 16.0);
+                    for (int i = 0; i <= n; i++) {
+                        double t = (double) i / n, rx = p.x() + dx * t, rz = p.z() + dz * t;
+                        double x0 = Math.max(rx - RAIL_HALF, area.minX), x1 = Math.min(rx + RAIL_HALF, area.maxX);
+                        double z0 = Math.max(rz - RAIL_HALF, area.minZ), z1 = Math.min(rz + RAIL_HALF, area.maxZ);
+                        if (x1 - x0 < 1e-7 || z1 - z0 < 1e-7) continue;
+                        if (out[0] == null) out[0] = new ArrayList<>(base);
+                        out[0].add(Shapes.box(x0, p.y(), z0, x1, p.y() + h, z1));
+                    }
+                }
+            }
             if (!overlapRect(p, cx, cz, hx, hz)) return;
             AABB box = p.box();
             double x0 = Math.max(box.minX, area.minX), x1 = Math.min(box.maxX, area.maxX);
@@ -511,7 +606,7 @@ public final class OffGrid {
         double cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, hx = (b.maxX - b.minX) / 2, hz = (b.maxZ - b.minZ) / 2;
         BlockState[] hit = {null};
         forPieces(e.level(), b.minX - 2, b.minZ - 2, b.maxX + 2, b.maxZ + 2, p -> {
-            double h = dims(p.state())[2];
+            double h = collisionHeight(p.state());
             if (hit[0] == null && feet > p.y() + h - HEIGHT - 0.01 && feet < p.y() + h + 0.02 && overlapRect(p, cx, cz, hx, hz)) hit[0] = p.state();
         });
         return hit[0];

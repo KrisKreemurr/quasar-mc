@@ -175,6 +175,10 @@ public final class OffGridClient {
         if (OffGrid.isBedItem(mc.player.getMainHandItem()) && rugUnder(mc.level, hx, gy, hz)) gy += 1.0 / 16.0;
         gyaw = yaw;
         snapped = false;
+        if (OffGrid.isFenceItem(mc.player.getMainHandItem())) {
+            fenceTarget(mc, hx, hz);
+            return true;
+        }
         OffGridPiece near = FREE.isDown() ? null : nearest(mc.level, hx, gy, hz);
         if (near != null) {
             double[] a = OffGrid.axes(near.yaw());
@@ -190,6 +194,47 @@ public final class OffGridClient {
         gx = OffGrid.snap(hx);
         gz = OffGrid.snap(hz);
         return true;
+    }
+
+    /**
+     * Fence posts: near another post at the same height (Alt not held), the new post goes exactly 1 block from it,
+     * in the direction you aim, with the angle snapped to the turn step and measured from the way the fence already
+     * runs (so a straight continuation is 0 and stays perfectly straight). Otherwise the post goes on the 1-pixel grid.
+     */
+    private static void fenceTarget(Minecraft mc, double hx, double hz) {
+        OffGridPiece near = FREE.isDown() ? null : nearestPost(mc.level, hx, gy, hz);
+        if (near == null) {
+            gx = OffGrid.snap(hx);
+            gz = OffGrid.snap(hz);
+            return;
+        }
+        double aim = Math.atan2(hz - near.z(), hx - near.x());
+        // the way the fence runs into this post: from its one linked neighbour (if it has exactly one)
+        double base = 0;
+        java.util.List<OffGridPiece> links = OffGrid.links(mc.level, near);
+        if (links.size() == 1) base = Math.atan2(near.z() - links.get(0).z(), near.x() - links.get(0).x());
+        double stepRad = Math.toRadians(STEPS[step]);
+        double turn = Math.round(Math.IEEEremainder(aim - base, Math.PI * 2) / stepRad) * stepRad;
+        double a = base + turn;
+        gx = near.x() + Math.cos(a) * OffGrid.LINK_MIN;
+        gz = near.z() + Math.sin(a) * OffGrid.LINK_MIN;
+        // the post faces along the fence
+        gyaw = (float) Math.toDegrees(Math.atan2(-Math.cos(a), -Math.sin(a)));
+        snapped = true;
+    }
+
+    private static OffGridPiece nearestPost(ClientLevel level, double x, double y, double z) {
+        OffGridPiece[] best = {null};
+        double[] bestD = {SNAP_SEARCH * SNAP_SEARCH};
+        OffGrid.forPieces(level, x - SNAP_SEARCH, z - SNAP_SEARCH, x + SNAP_SEARCH, z + SNAP_SEARCH, c -> {
+            if (!OffGrid.isFence(c.state()) || Math.abs(c.y() - y) > 0.01) return;
+            double d = (c.x() - x) * (c.x() - x) + (c.z() - z) * (c.z() - z);
+            if (d < bestD[0]) {
+                bestD[0] = d;
+                best[0] = c;
+            }
+        });
+        return best[0];
     }
 
     /** an off-grid carpet lies at this height under (x, z) */
@@ -251,13 +296,23 @@ public final class OffGridClient {
     private static void chunkChanged(net.minecraft.world.level.chunk.LevelChunk chunk, OffGridChunkData before, OffGridChunkData after) {
         Minecraft mc = Minecraft.getInstance();
         java.util.Set<Long> sections = new java.util.HashSet<>();
-        if (before != null) for (OffGridPiece p : before.pieces()) sections.add(net.minecraft.core.SectionPos.asLong(p.cell()));
-        for (OffGridPiece p : after.pieces()) sections.add(net.minecraft.core.SectionPos.asLong(p.cell()));
+        if (before != null) for (OffGridPiece p : before.pieces()) addSections(sections, p);
+        for (OffGridPiece p : after.pieces()) addSections(sections, p);
         mc.execute(() -> {
             for (long key : sections) {
                 mc.levelExtractor.setSectionDirty(net.minecraft.core.SectionPos.x(key), net.minecraft.core.SectionPos.y(key), net.minecraft.core.SectionPos.z(key));
             }
         });
+    }
+
+    /** the section a piece is in; for a fence post also the ones its neighbours could be in (their rails change too) */
+    private static void addSections(java.util.Set<Long> out, OffGridPiece p) {
+        out.add(net.minecraft.core.SectionPos.asLong(p.cell()));
+        if (!OffGrid.isFence(p.state())) return;
+        double r = OffGrid.LINK_MAX + 0.1;
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            out.add(net.minecraft.core.SectionPos.asLong(net.minecraft.core.BlockPos.containing(p.x() + i * r, p.y() + 1e-4, p.z() + j * r)));
+        }
     }
 
     private static void updateGhost(Minecraft mc) {
