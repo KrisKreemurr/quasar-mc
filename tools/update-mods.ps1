@@ -76,11 +76,6 @@ $sources = @(
     @{ Repo = "KrisKreemurr/quasar-create"; Branch = "port-26.3"; Artifact = "quasar-create";
        Take = @("create-26.3-*.jar");
        Remove = @("create-adapted-*.jar", "create-26.*.jar") },
-    # Sound Physics Perfected fork (MIT): ray-traced audio, NeoForge 26.3 port. Replaces Sound Physics Remastered.
-    # Needs YetAnotherConfigLib (YACL) 3.9.7 for NeoForge 26.3 in the mods folder (download it from Modrinth once).
-    @{ Repo = "KrisKreemurr/quasar-soundphysicsperfected"; Branch = "quasar"; Artifact = "sound-physics-perfected-neoforge-26.3";
-       Take = @("sound_physics_perfected-*.jar");
-       Remove = @("sound_physics_perfected*.jar", "sound-physics-remastered*.jar", "soundphysics*.jar") },
     # Fairy Lights fork (MIT, lucalabs-de/FairyLightsFabric 26.1.2 branch): NeoForge 26.3 port.
     @{ Repo = "KrisKreemurr/quasar-fairylights"; Branch = "quasar/26.3"; Artifact = "quasar-fairylights";
        Take = @("QuasarFairyLights-neoforge-*.jar");
