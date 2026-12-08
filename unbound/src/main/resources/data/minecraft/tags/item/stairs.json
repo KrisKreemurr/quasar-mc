@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "quasarmc_unbound:white_brick_stairs",
+    "quasarmc_unbound:orange_brick_stairs",
+    "quasarmc_unbound:magenta_brick_stairs",
+    "quasarmc_unbound:light_blue_brick_stairs",
+    "quasarmc_unbound:yellow_brick_stairs",
+    "quasarmc_unbound:lime_brick_stairs",
+    "quasarmc_unbound:pink_brick_stairs",
+    "quasarmc_unbound:gray_brick_stairs",
+    "quasarmc_unbound:light_gray_brick_stairs",
+    "quasarmc_unbound:cyan_brick_stairs",
+    "quasarmc_unbound:purple_brick_stairs",
+    "quasarmc_unbound:blue_brick_stairs",
+    "quasarmc_unbound:brown_brick_stairs",
+    "quasarmc_unbound:green_brick_stairs",
+    "quasarmc_unbound:red_brick_stairs",
+    "quasarmc_unbound:black_brick_stairs"
+  ]
+}

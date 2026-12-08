@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "quasarmc_unbound:white_brick_slab",
+    "quasarmc_unbound:orange_brick_slab",
+    "quasarmc_unbound:magenta_brick_slab",
+    "quasarmc_unbound:light_blue_brick_slab",
+    "quasarmc_unbound:yellow_brick_slab",
+    "quasarmc_unbound:lime_brick_slab",
+    "quasarmc_unbound:pink_brick_slab",
+    "quasarmc_unbound:gray_brick_slab",
+    "quasarmc_unbound:light_gray_brick_slab",
+    "quasarmc_unbound:cyan_brick_slab",
+    "quasarmc_unbound:purple_brick_slab",
+    "quasarmc_unbound:blue_brick_slab",
+    "quasarmc_unbound:brown_brick_slab",
+    "quasarmc_unbound:green_brick_slab",
+    "quasarmc_unbound:red_brick_slab",
+    "quasarmc_unbound:black_brick_slab"
+  ]
+}

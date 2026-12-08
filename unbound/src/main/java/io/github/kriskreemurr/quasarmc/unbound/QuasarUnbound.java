@@ -41,6 +41,7 @@ public class QuasarUnbound {
         io.github.kriskreemurr.quasarmc.unbound.twohand.TwoHanded.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGrid.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.grate.Grates.register(modEventBus);
+        io.github.kriskreemurr.quasarmc.unbound.bricks.DyedBricks.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.daycycle.DayCycle.register();
         io.github.kriskreemurr.quasarmc.unbound.daycycle.SleepRework.register();
         LOGGER.info("Quasar Unbound loaded");

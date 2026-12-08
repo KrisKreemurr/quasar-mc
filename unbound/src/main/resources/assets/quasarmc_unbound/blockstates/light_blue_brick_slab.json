@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "quasarmc_unbound:block/light_blue_brick_slab"
+    },
+    "type=top": {
+      "model": "quasarmc_unbound:block/light_blue_brick_slab_top"
+    },
+    "type=double": {
+      "model": "quasarmc_unbound:block/light_blue_bricks"
+    }
+  }
+}

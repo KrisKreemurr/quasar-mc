@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab_top",
+  "textures": {
+    "bottom": "quasarmc_unbound:block/brown_bricks",
+    "top": "quasarmc_unbound:block/brown_bricks",
+    "side": "quasarmc_unbound:block/brown_bricks"
+  }
+}

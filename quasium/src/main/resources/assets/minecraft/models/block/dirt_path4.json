@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/dirt_path",
+  "textures": {
+    "top": "minecraft:block/dirt_path_top4"
+  }
+}

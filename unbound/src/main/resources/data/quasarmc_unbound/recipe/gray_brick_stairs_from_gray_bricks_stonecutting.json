@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "quasarmc_unbound:gray_bricks",
+  "result": {
+    "count": 1,
+    "id": "quasarmc_unbound:gray_brick_stairs"
+  }
+}
