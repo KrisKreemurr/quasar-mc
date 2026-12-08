@@ -89,6 +89,12 @@ public final class OffGridClient {
 
     static boolean on;
     static float yaw;
+    /**
+     * Fences: the turn (degrees) each new post makes from the way the fence runs. Set with the arrow keys while the
+     * preview continues a post; it stays set, so clicking post after post with the same turn draws a regular shape
+     * (15 degrees = a 24-sided circle, 90 = a square). 0 = straight on.
+     */
+    static float fenceTurn;
     static int step = 2;
     static OffGridCarpet ghost;
     /** why the preview can't be placed (null = it can), for the hints */
@@ -128,22 +134,32 @@ public final class OffGridClient {
             on = !on;
             say(mc, on ? "Off-grid placement: ON (arrows turn, Z step " + STEPS[step] + "°)" : "Off-grid placement: OFF");
         }
-        while (TURN_LEFT.consumeClick()) turn(mc, -STEPS[step]);
-        while (TURN_RIGHT.consumeClick()) turn(mc, STEPS[step]);
+        boolean fenceTurning = OffGrid.isFenceItem(mc.player.getMainHandItem()) && ghost != null && snapped;
+        while (TURN_LEFT.consumeClick()) { if (fenceTurning) fenceTurnBy(mc, -STEPS[step]); else turn(mc, -STEPS[step]); }
+        while (TURN_RIGHT.consumeClick()) { if (fenceTurning) fenceTurnBy(mc, STEPS[step]); else turn(mc, STEPS[step]); }
         while (STEP.consumeClick()) {
             step = (step + 1) % STEPS.length;
             say(mc, "Turn step: " + STEPS[step] + "°");
         }
         while (COPY.consumeClick()) {
             OffGridPiece c = aimedPiece(mc);
-            if (c != null) {
+            if (c == null && OffGrid.isFenceItem(mc.player.getMainHandItem())) {
+                fenceTurn = 0;
+                say(mc, "Fence: straight on");
+            } else if (c != null) {
                 yaw = c.yaw();
                 say(mc, "Copied angle: " + Math.round(yaw * 10f) / 10f + "°");
             } else if (on) {
-                say(mc, "Aim at a placed off-grid carpet to copy its angle");
+                say(mc, "Aim at a placed off-grid object to copy its angle");
             }
         }
         updateGhost(mc);
+    }
+
+    private static void fenceTurnBy(Minecraft mc, int by) {
+        fenceTurn = (float) Math.IEEEremainder(fenceTurn + by, 360.0);
+        if (Math.abs(fenceTurn) > 135f) fenceTurn = Math.signum(fenceTurn) * 135f; // sharper than 45 between rails can't link
+        say(mc, "Fence turn: " + (fenceTurn > 0 ? "+" : "") + Math.round(fenceTurn) + "° (step " + STEPS[step] + "°, C = straight)");
     }
 
     private static void turn(Minecraft mc, int by) {
@@ -204,18 +220,33 @@ public final class OffGridClient {
     private static void fenceTarget(Minecraft mc, double hx, double hz) {
         OffGridPiece near = FREE.isDown() ? null : nearestPost(mc.level, hx, gy, hz);
         if (near == null) {
-            gx = OffGrid.snap(hx);
-            gz = OffGrid.snap(hz);
+            // first post of a fence: the middle of the block you aim at (Alt = anywhere on the pixel grid)
+            if (FREE.isDown()) {
+                gx = OffGrid.snap(hx);
+                gz = OffGrid.snap(hz);
+            } else {
+                gx = Math.floor(hx) + 0.5;
+                gz = Math.floor(hz) + 0.5;
+            }
             return;
         }
-        double aim = Math.atan2(hz - near.z(), hx - near.x());
-        // the way the fence runs into this post: from its one linked neighbour (if it has exactly one)
-        double base = 0;
+        // the way the fence runs at this post: away from its linked neighbour (with two or more links, the one you
+        // aim past); a lone post uses your off-grid rotation
         java.util.List<OffGridPiece> links = OffGrid.links(mc.level, near);
-        if (links.size() == 1) base = Math.atan2(near.z() - links.get(0).z(), near.x() - links.get(0).x());
-        double stepRad = Math.toRadians(STEPS[step]);
-        double turn = Math.round(Math.IEEEremainder(aim - base, Math.PI * 2) / stepRad) * stepRad;
-        double a = base + turn;
+        double aim = Math.atan2(hz - near.z(), hx - near.x());
+        double base;
+        if (links.isEmpty()) {
+            base = Math.toRadians(yaw);
+        } else {
+            base = 0;
+            double best = Double.MAX_VALUE;
+            for (OffGridPiece l : links) {
+                double away = Math.atan2(near.z() - l.z(), near.x() - l.x());
+                double off = Math.abs(Math.IEEEremainder(aim - away, Math.PI * 2));
+                if (off < best) { best = off; base = away; }
+            }
+        }
+        double a = base + Math.toRadians(fenceTurn);
         gx = near.x() + Math.cos(a) * OffGrid.LINK_MIN;
         gz = near.z() + Math.sin(a) * OffGrid.LINK_MIN;
         // the post faces along the fence

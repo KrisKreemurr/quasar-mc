@@ -42,12 +42,19 @@ public final class OffGridHints {
         boolean on = OffGridClient.on;
         lines.add(new Line(key(OffGridClient.TOGGLE) + " Off-grid: " + (on ? "ON" : "OFF"), on ? ON : OFF));
         if (on) {
-            float shown = OffGridClient.ghost != null ? OffGridClient.gyaw : OffGridClient.yaw;
-            String angle = (Math.round(shown * 10f) / 10f) + "°";
-            lines.add(new Line(key(OffGridClient.TURN_LEFT) + " " + key(OffGridClient.TURN_RIGHT) + " Turn: " + angle
-                    + (OffGridClient.ghost != null && OffGridClient.snapped ? " (lined up)" : ""), TEXT));
+            boolean fence = OffGrid.isFenceItem(mc.player.getMainHandItem());
+            if (fence && OffGridClient.ghost != null && OffGridClient.snapped) {
+                float t = OffGridClient.fenceTurn;
+                lines.add(new Line(key(OffGridClient.TURN_LEFT) + " " + key(OffGridClient.TURN_RIGHT) + " Fence turn: "
+                        + (t > 0 ? "+" : "") + Math.round(t) + "°" + (t == 0 ? " (straight)" : ""), TEXT));
+            } else {
+                float shown = OffGridClient.ghost != null ? OffGridClient.gyaw : OffGridClient.yaw;
+                String angle = (Math.round(shown * 10f) / 10f) + "°";
+                lines.add(new Line(key(OffGridClient.TURN_LEFT) + " " + key(OffGridClient.TURN_RIGHT) + " Turn: " + angle
+                        + (OffGridClient.ghost != null && OffGridClient.snapped ? " (lined up)" : ""), TEXT));
+            }
             lines.add(new Line(key(OffGridClient.STEP) + " Turn step: " + OffGridClient.STEPS[OffGridClient.step] + "°", TEXT));
-            lines.add(new Line(key(OffGridClient.COPY) + " Copy angle of a carpet", DIM));
+            lines.add(new Line(key(OffGridClient.COPY) + (fence ? " Copy angle of an object / straight" : " Copy angle of an object"), DIM));
             lines.add(new Line("Hold " + key(OffGridClient.FREE) + " Don't line up", DIM));
             if (OffGridClient.ghost == null) lines.add(new Line("Aim at the top of a block", DIM));
             else if (OffGridClient.why != null) lines.add(new Line("Can't place: " + OffGridClient.why, BAD));
