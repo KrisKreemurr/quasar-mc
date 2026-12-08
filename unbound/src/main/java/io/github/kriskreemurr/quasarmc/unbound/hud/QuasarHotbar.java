@@ -27,8 +27,8 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
  * stacks above them (XP level, hearts, hunger, armor, air) moves up by {@link #LIFT} px.
  */
 public final class QuasarHotbar {
-    private static final Identifier HOTBAR = Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/hotbar");
-    private static final Identifier SELECTION = Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/hotbar_selection");
+    private static final HudArt.Pair HOTBAR = HudArt.of(QuasarUnbound.MODID, "hotbar");
+    private static final HudArt.Pair SELECTION = HudArt.of(QuasarUnbound.MODID, "hotbar_selection");
     /** user's red X (24x24, same size as a slot) drawn over the offhand slot while it's disabled */
     private static final Identifier OFFHAND_X = Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/offhand_disabled");
 
@@ -125,16 +125,16 @@ public final class QuasarHotbar {
         guiWidth = g.guiWidth();
         int x = left(g);
         int y = top(g);
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, x, y, WIDTH, HEIGHT);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR.get(), x, y, WIDTH, HEIGHT);
         int sel = player.getInventory().getSelectedSlot();
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, SELECTION, x + sel * PITCH - 1, y - 1, SLOT + 2, SLOT + 2);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, SELECTION.get(), x + sel * PITCH - 1, y - 1, SLOT + 2, SLOT + 2);
 
         // Offhand slot is always shown (empty frame when nothing is held), one slot cut from the strip.
         ItemStack offhand = player.getOffhandItem();
         // Vanilla rule: offhand on the left for right-handed players, right for left-handed.
         // The sanity dial takes the other side.
         int offX = offhandOnLeft(player) ? x - SLOT - OFFHAND_GAP : x + WIDTH + OFFHAND_GAP;
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, WIDTH, HEIGHT, 0, 0, offX, y, SLOT, SLOT);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR.get(), WIDTH, HEIGHT, 0, 0, offX, y, SLOT, SLOT);
 
         int seed = 1;
         for (int i = 0; i < 9; i++) {

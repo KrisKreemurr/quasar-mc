@@ -28,14 +28,14 @@ import net.minecraft.world.item.enchantment.Enchantments;
  * protect shields fill it), 1 px up-left of vanilla's 9x9 icon position.
  */
 public final class QuasarArmorRow {
-    private static Identifier sprite(String n) {
-        return Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/armor/" + n);
+    private static HudArt.Pair sprite(String n) {
+        return HudArt.of(QuasarUnbound.MODID, "armor/" + n);
     }
     /** Indexed by quarters filled: 0 = empty ... 4 = full. */
-    private static final Identifier[] ARMOR_Q = { sprite("armor_empty"), sprite("armor_quarter"), sprite("armor_half"),
+    private static final HudArt.Pair[] ARMOR_Q = { sprite("armor_empty"), sprite("armor_quarter"), sprite("armor_half"),
             sprite("armor_3quarters"), sprite("armor_full") };
     /** Protection overlays by quarters (index 0 unused); a full one replaces the armor shield. */
-    private static final Identifier[] PROT_Q = { null, sprite("protect_quarter"), sprite("protect_half"),
+    private static final HudArt.Pair[] PROT_Q = { null, sprite("protect_quarter"), sprite("protect_half"),
             sprite("protect_3quarters"), sprite("protect_full") };
     private static final EquipmentSlot[] ARMOR = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
 
@@ -58,10 +58,10 @@ public final class QuasarArmorRow {
         int armorQ = quarters(player != null ? player.getAttributeValue(Attributes.ARMOR) : 0, index);
         int protQ = Math.min(armorQ, quarters(protectionPoints(), index));
         if (protQ == 4) {
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_Q[4], x, iy, 11, 11);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_Q[4].get(), x, iy, 11, 11);
         } else {
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, ARMOR_Q[armorQ], x, iy, 11, 11);
-            if (protQ > 0) g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_Q[protQ], x, iy, 11, 11);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, ARMOR_Q[armorQ].get(), x, iy, 11, 11);
+            if (protQ > 0) g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_Q[protQ].get(), x, iy, 11, 11);
         }
     }
 

@@ -26,16 +26,16 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
  * </ul>
  */
 public final class QuasarThirstRow {
-    private static Identifier sprite(String name) {
-        return Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "hud/thirst/" + name);
+    private static HudArt.Pair sprite(String name) {
+        return HudArt.of(QuasarUnbound.MODID, "thirst/" + name);
     }
-    private static final Identifier EMPTY = sprite("thirst_empty");
-    private static final Identifier BLINKING = sprite("thirst_blinking");
-    private static final Identifier FULL = sprite("thirst_full");
-    private static final Identifier HALF = sprite("thirst_half");
+    private static final HudArt.Pair EMPTY = sprite("thirst_empty");
+    private static final HudArt.Pair BLINKING = sprite("thirst_blinking");
+    private static final HudArt.Pair FULL = sprite("thirst_full");
+    private static final HudArt.Pair HALF = sprite("thirst_half");
     /** Fill by quarters of a drop (index 0 unused). A drop is 2 points, so a quarter is half a point.
      *  Partial drops drain top-down like a glass of water (wavy surface line). */
-    private static final Identifier[] FILL = { null, sprite("thirst_quarter"), HALF, sprite("thirst_3quarters"), FULL };
+    private static final HudArt.Pair[] FILL = { null, sprite("thirst_quarter"), HALF, sprite("thirst_3quarters"), FULL };
 
     /** Jiggle at this many points or fewer (3 droplets). */
     static final int LOW = 6;
@@ -78,9 +78,9 @@ public final class QuasarThirstRow {
         for (int i = 0; i < 10; i++) {
             int x = right - 9 - i * QuasarHotbar.ICON_PITCH;
             int yo = jiggle ? y + RANDOM.nextInt(3) - 1 : y;
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, blink ? BLINKING : EMPTY, x, yo, 9, 9);
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, (blink ? BLINKING : EMPTY).get(), x, yo, 9, 9);
             int q = Math.max(0, Math.min(4, halfPoints - i * 4));
-            if (q > 0) g.blitSprite(RenderPipelines.GUI_TEXTURED, FILL[q], x, yo, 9, 9);
+            if (q > 0) g.blitSprite(RenderPipelines.GUI_TEXTURED, FILL[q].get(), x, yo, 9, 9);
         }
         hud.rightHeight += 10;
     }
