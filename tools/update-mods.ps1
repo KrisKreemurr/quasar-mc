@@ -76,6 +76,10 @@ $sources = @(
     @{ Repo = "KrisKreemurr/quasar-create"; Branch = "port-26.3"; Artifact = "quasar-create";
        Take = @("create-26.3-*.jar");
        Remove = @("create-adapted-*.jar", "create-26.*.jar") },
+    # Sound Physics Remastered fork (GPL-3.0, henkelmax): Immersive Portals level-swap fix; later jukebox filter, Create Doppler.
+    @{ Repo = "KrisKreemurr/quasar-sound-physics-remastered"; Branch = "quasar/26.3"; Artifact = "quasar-sound-physics-remastered-26.3";
+       Take = @("sound-physics-remastered*.jar");
+       Remove = @("sound-physics-remastered*.jar", "sound_physics_perfected*.jar") },
     # Fairy Lights fork (MIT, lucalabs-de/FairyLightsFabric 26.1.2 branch): NeoForge 26.3 port.
     @{ Repo = "KrisKreemurr/quasar-fairylights"; Branch = "quasar/26.3"; Artifact = "quasar-fairylights";
        Take = @("QuasarFairyLights-neoforge-*.jar");
