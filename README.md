@@ -32,3 +32,11 @@ Open the repo folder in IntelliJ and let Gradle sync. Then use the Gradle tool w
 `lighting > Tasks > mod development > runClient` starts the game with Core + Lighting loaded.
 
 All runs share one `run/` folder at the repo root (ignored by git).
+
+## License
+
+The mods in this repo (Core, Lighting, Quasium, Unbound) are licensed under the
+GNU General Public License v3.0 only (GPL-3.0-only); see `LICENSE`.
+You may fork, edit and redistribute them, as long as your version stays GPL-3.0 and
+its source stays available. Forks of other people's mods in their own repos keep
+their original licenses.
