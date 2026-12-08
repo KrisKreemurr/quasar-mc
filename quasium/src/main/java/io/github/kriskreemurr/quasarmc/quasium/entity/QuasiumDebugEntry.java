@@ -27,6 +27,8 @@ public class QuasiumDebugEntry implements DebugScreenEntry {
         if (portals != null) displayer.addLine(portals);
         String train = trainLine();
         if (train != null) displayer.addLine(train);
+        String meshes = contraptionLine();
+        if (meshes != null) displayer.addLine(meshes);
     }
 
     // Quasar Immersive Portals' timing line, looked up by name so Quasium does not depend on the portal mod
@@ -73,6 +75,30 @@ public class QuasiumDebugEntry implements DebugScreenEntry {
             return (String) trainLineMethod.invoke(null);
         } catch (Throwable t) {
             trainLineMethod = null;
+            return null;
+        }
+    }
+
+    // Quasar Create's cached contraption mesh line
+    private static java.lang.reflect.Method contraptionLineMethod;
+    private static boolean contraptionLookupDone;
+
+    private static String contraptionLine() {
+        if (!contraptionLookupDone) {
+            contraptionLookupDone = true;
+            try {
+                Class<?> c = Class.forName("com.simibubi.create.content.contraptions.render.mesh.ContraptionMeshes", false,
+                        QuasiumDebugEntry.class.getClassLoader());
+                contraptionLineMethod = c.getMethod("f3Line");
+            } catch (Throwable ignored) {
+                contraptionLineMethod = null;
+            }
+        }
+        if (contraptionLineMethod == null) return null;
+        try {
+            return (String) contraptionLineMethod.invoke(null);
+        } catch (Throwable t) {
+            contraptionLineMethod = null;
             return null;
         }
     }
