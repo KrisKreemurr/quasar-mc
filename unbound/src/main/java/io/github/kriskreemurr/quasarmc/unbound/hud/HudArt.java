@@ -9,13 +9,19 @@ import net.minecraft.resources.Identifier;
  * (2, 4, 6: one art pixel = whole screen pixels); at odd scales (3, 5) they would come out
  * 1.5 / 2.5 pixels wide and wobble, so the normal-resolution sprite is used instead.
  * Both versions are drawn at the same size, so the HUD layout never changes.
+ *
+ * <p>Off since 2026-12-07: the user went back to the normal-resolution HUD (their GUI scale is 3).
+ * To bring a double-resolution set back, put it under {@code hud/2x/} and set {@link #DOUBLE_RES_ART}.
  */
 public final class HudArt {
+    /** A full {@code hud/2x/} set exists (every sprite drawn through {@link Pair}). */
+    static final boolean DOUBLE_RES_ART = false;
+
     private HudArt() {}
 
     /** True when double-resolution art is pixel-perfect right now. */
     public static boolean doubleRes() {
-        return Minecraft.getInstance().getWindow().getGuiScale() % 2 == 0;
+        return DOUBLE_RES_ART && Minecraft.getInstance().getWindow().getGuiScale() % 2 == 0;
     }
 
     /** A sprite pair: the normal id and its {@code hud/2x/...} twin. */
