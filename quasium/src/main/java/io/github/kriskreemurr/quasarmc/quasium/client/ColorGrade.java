@@ -26,7 +26,11 @@ public final class ColorGrade {
 
     private ColorGrade() {}
 
+    private static int attempts;
+
+    /** Render thread. Retries a few frames later if the GPU is busy (e.g. a render pass still open). */
     public static void init() {
+        if (texture != null) return;
         try {
             image = new NativeImage(1, 1, false);
             texture = new DynamicTexture(() -> "Quasium colour grade", image);
@@ -35,6 +39,13 @@ public final class ColorGrade {
             textures.register(SHORT_ID, texture);
             update();
         } catch (Throwable t) {
+            if (texture == null && image != null) image.close(); // the texture owns it once created
+            image = null;
+            texture = null;
+            if (++attempts < 20) {
+                Minecraft.getInstance().execute(ColorGrade::init);
+                return;
+            }
             Quasium.LOGGER.warn("Could not set up Quasium colour grading", t);
         }
     }

@@ -22,7 +22,9 @@ public class Quasium {
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent.class, event -> event.enqueueWork(() -> {
             io.github.kriskreemurr.quasarmc.quasium.light.DynamicLightsClient.register();
             registerDebugEntry();
-            io.github.kriskreemurr.quasarmc.quasium.client.ColorGrade.init();
+            // GPU upload: must run on the render thread between frames (enqueueWork runs on a loader thread, which
+            // raced the loading screen's render pass and left colour grading off)
+            net.minecraft.client.Minecraft.getInstance().execute(io.github.kriskreemurr.quasarmc.quasium.client.ColorGrade::init);
         }));
         LOGGER.info("Quasium loaded (face culling: {}, entity LOD: {})", QuasiumConfig.faceCulling ? "on" : "off", QuasiumConfig.entityLod ? "on" : "off");
     }
