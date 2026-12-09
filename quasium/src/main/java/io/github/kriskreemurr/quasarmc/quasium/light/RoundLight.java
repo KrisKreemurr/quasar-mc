@@ -121,6 +121,8 @@ public final class RoundLight {
         float[] flatLavaColor;
         /** too much light work for this section: cheap path (see CAP_SEEDS / CAP_WORK) */
         boolean capped;
+        /** Seeds [0, dynCount) are moving lights (added first); the rest are placed blocks. */
+        int dynCount;
         int[] seedIdx = new int[64];
         int[] seedV = new int[64];
         float[][] seedColor = new float[64][];
@@ -180,10 +182,11 @@ public final class RoundLight {
         try {
             boolean round = compute(w, section, region);
             if (w.capped) {
+                if (round) w.region = region; // moving lights were spread: raise vertex light to them
                 lit.incrementAndGet();
                 cappedBuilds.incrementAndGet();
                 long e0 = System.nanoTime();
-                int[] colors = exportCheap(w, region);
+                int[] colors = exportCheap(w, region, round);
                 exportNanos.addAndGet(System.nanoTime() - e0);
                 ColorBridge.submit(section, colors, seq);
             } else if (round || w.flatLava) {
@@ -308,6 +311,21 @@ public final class RoundLight {
             w.gen = 1;
         }
         long scan0 = System.nanoTime();
+        // moving lights (held torches, dropped items, burning mobs) go first: seeds [0, dynCount), so a capped
+        // section can still spread just these (see the cap below)
+        for (DynamicLights.Source d : DynamicLights.sources()) {
+            int x = d.x() - w.ox, y = d.y() - w.oy, z = d.z() - w.oz;
+            if (x < 0 || y < 0 || z < 0 || x >= N || y >= N || z >= N) continue;
+            if (d.lum() <= 1) continue;
+            int ex = Math.max(0, Math.max(tMin - x, x - tMax));
+            int ey = Math.max(0, Math.max(tMin - y, y - tMax));
+            int ez = Math.max(0, Math.max(tMin - z, z - tMax));
+            if (ex * ex + ey * ey + ez * ez >= d.lum() * d.lum()) continue;
+            w.addSeed((y * N + z) * N + x, Math.min(MAX, d.lum() * 16), d.color());
+            seedsBySource.computeIfAbsent(MOVING, k -> new LongAdder()).increment();
+            any = true;
+        }
+        w.dynCount = w.seedCount;
         if (QuasiumConfig.roundLight) for (int sy = 0; sy < 3; sy++) {
             for (int sz = 0; sz < 3; sz++) {
                 for (int sx = 0; sx < 3; sx++) {
@@ -352,19 +370,6 @@ public final class RoundLight {
                 }
             }
         }
-        // moving lights (held torches, dropped items, burning mobs)
-        for (DynamicLights.Source d : DynamicLights.sources()) {
-            int x = d.x() - w.ox, y = d.y() - w.oy, z = d.z() - w.oz;
-            if (x < 0 || y < 0 || z < 0 || x >= N || y >= N || z >= N) continue;
-            if (d.lum() <= 1) continue;
-            int ex = Math.max(0, Math.max(tMin - x, x - tMax));
-            int ey = Math.max(0, Math.max(tMin - y, y - tMax));
-            int ez = Math.max(0, Math.max(tMin - z, z - tMax));
-            if (ex * ex + ey * ey + ez * ez >= d.lum() * d.lum()) continue;
-            w.addSeed((y * N + z) * N + x, Math.min(MAX, d.lum() * 16), d.color());
-            seedsBySource.computeIfAbsent(MOVING, k -> new LongAdder()).increment();
-            any = true;
-        }
         scanNanos.addAndGet(System.nanoTime() - scan0);
         w.capped = false;
         if (!any) return false;
@@ -383,9 +388,20 @@ public final class RoundLight {
             long cells = (long) (Math.min(N - 1, x1) - Math.max(0, x0) + 1) * (Math.min(N - 1, y1) - Math.max(0, y0) + 1)
                     * (Math.min(N - 1, z1) - Math.max(0, z0) + 1);
             if (cells * (oneColor ? 1 : 3) > CAP_WORK) {
-                // the previous lit build's field must still be cleared by the next round build
                 w.capped = true;
-                return false;
+                // Placed lights use the cheap path, but moving lights exist only in round light (vanilla's light
+                // level never has them): spread just those, or a held torch goes dark in every capped section
+                // (hard-edged dark boxes next to a big glowing portal or a lava lake).
+                if (w.dynCount == 0) return false; // the previous lit build's field is cleared by the next round build
+                int total = w.seedCount;
+                w.seedCount = w.dynCount;
+                long spread0 = System.nanoTime();
+                try {
+                    return spreadAll(w, region);
+                } finally {
+                    spreadNanos.addAndGet(System.nanoTime() - spread0);
+                    w.seedCount = total; // all sources still mix the cheap colors
+                }
             }
         }
         long spread0 = System.nanoTime();
@@ -477,7 +493,7 @@ public final class RoundLight {
      * each weighted by how much light it could bring there (its level minus the straight-line distance). No spread,
      * only the section's own 16³ blocks. Same format as {@link #exportColors}.
      */
-    private static int[] exportCheap(Work w, RenderSectionRegion region) {
+    private static int[] exportCheap(Work w, RenderSectionRegion region, boolean moving) {
         int[] out = null;
         float[] lava = w.flatLava ? w.flatLavaColor : null;
         for (int y = 0; y < 16; y++) {
@@ -485,8 +501,19 @@ public final class RoundLight {
                 for (int x = 0; x < 16; x++) {
                     w.pos.set(w.ox + x + 16, w.oy + y + 16, w.oz + z + 16);
                     int v = region.getBrightness(LightLayer.BLOCK, w.pos) * 16;
-                    if (v <= 0) continue;
                     int cx = x + 16, cy = y + 16, cz = z + 16;
+                    if (moving) {
+                        // a spread moving light brighter than vanilla here: its own round value and color
+                        int idx = (cy * N + cz) * N + cx;
+                        int m = w.bright[idx];
+                        if (m > v) {
+                            int r = w.valueC[0][idx] * 255 / m, g = w.valueC[1][idx] * 255 / m, b = w.valueC[2][idx] * 255 / m;
+                            if (out == null) out = new int[4096];
+                            out[(y * 16 + z) * 16 + x] = r | (g << 8) | (b << 16) | (Math.min(255, m) << 24);
+                            continue;
+                        }
+                    }
+                    if (v <= 0) continue;
                     float r = 0f, g = 0f, b = 0f;
                     for (int i = 0; i < w.seedCount; i++) {
                         int idx = w.seedIdx[i];
