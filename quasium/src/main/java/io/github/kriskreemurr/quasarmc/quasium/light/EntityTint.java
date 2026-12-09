@@ -82,16 +82,25 @@ public final class EntityTint {
         if (m <= 0) return -1;
         r /= m; g /= m; b /= m;
 
-        // How much of the light is block light: daylight (sky light scaled by time of day) washes it out.
+        // Like the terrain shader: only the light the block light adds ON TOP of daylight takes its color. In full
+        // daylight next to a portal or lamp nothing is tinted (the grass there isn't either); at night it is.
+        // Compared on vanilla's brightness curve, so a level-11 lamp in level-15 daylight adds nothing.
         float day = 1f - mc.level.getSkyDarken() / 15f;
-        float skyEff = sky * day;
-        float strength = block / Math.max(block + skyEff, 1e-3f);
+        float b = brightness(block), s = brightness(sky * day);
+        if (b <= s + 0.02f) return -1;
+        float strength = (b - s) / b;
         // Vanilla already tints block light warm; replacing it fully would overshoot, so stop at 85 %.
         strength *= 0.85f;
         int ri = (int) (255 * (1 + (r - 1) * strength));
         int gi = (int) (255 * (1 + (g - 1) * strength));
         int bi = (int) (255 * (1 + (b - 1) * strength));
         return 0xFF000000 | ri << 16 | gi << 8 | bi;
+    }
+
+    /** Vanilla's light curve: how bright light level {@code level} (0..15) looks, 0..1. */
+    private static float brightness(float level) {
+        float f = Math.max(0f, Math.min(1f, level / 15f));
+        return f / (4f - 3f * f);
     }
 
     /** Multiply two ARGB colors. */
