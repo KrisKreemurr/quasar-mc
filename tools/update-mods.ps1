@@ -83,14 +83,23 @@ $sources = @(
     # Fairy Lights fork (MIT, lucalabs-de/FairyLightsFabric 26.1.2 branch): NeoForge 26.3 port.
     @{ Repo = "KrisKreemurr/quasar-fairylights"; Branch = "quasar/26.3"; Artifact = "quasar-fairylights";
        Take = @("QuasarFairyLights-neoforge-*.jar");
-       Remove = @("QuasarFairyLights*.jar", "fairylights*.jar", "fairy-lights*.jar") }
+       Remove = @("QuasarFairyLights*.jar", "fairylights*.jar", "fairy-lights*.jar") },
+    # Plasmo Voice fork (LGPL-3.0): base for our voice chat (walkie-talkies, radios). Upstream already builds 26.3.
+    @{ Repo = "KrisKreemurr/quasar-plasmo-voice"; Branch = "quasar/26.3"; Artifact = "quasar-plasmo-voice-26.3"; Workflow = "quasar-build.yml";
+       Take = @("plasmovoice-neoforge-26.3-*.jar");
+       Remove = @("plasmovoice*.jar", "PlasmoVoice*.jar", "plasmo-voice*.jar") },
+    # Immersive Paintings fork (GPL-3.0, Luke100000): from upstream's 26.3 branch. Needs Fzzy Config (NeoForge 26.3) in mods.
+    @{ Repo = "KrisKreemurr/quasar-immersivepaintings"; Branch = "quasar/26.3"; Artifact = "quasar-immersivepaintings-26.3"; Workflow = "quasar-build.yml";
+       Take = @("immersive_paintings-neoforge-*.jar");
+       Remove = @("immersive_paintings*.jar", "immersive-paintings*.jar", "ImmersivePaintings*.jar") }
 )
 
 $temp = Join-Path $env:TEMP "quasar-mods-update"
 
 foreach ($s in $sources) {
     Write-Host "== $($s.Repo) ($($s.Branch))" -ForegroundColor Cyan
-    $runId = gh run list -R $s.Repo -b $s.Branch -w build.yml --status success -L 1 --json databaseId -q ".[0].databaseId"
+    $workflow = if ($s.Workflow) { $s.Workflow } else { "build.yml" }
+    $runId = gh run list -R $s.Repo -b $s.Branch -w $workflow --status success -L 1 --json databaseId -q ".[0].databaseId"
     if (-not $runId) { Write-Host "   no successful build found, skipping" -ForegroundColor Yellow; continue }
 
     if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }
@@ -99,7 +108,7 @@ foreach ($s in $sources) {
 
     $new = @()
     foreach ($pattern in $s.Take) {
-        $new += Get-ChildItem $temp -Recurse -Filter $pattern | Where-Object { $_.Name -notmatch "-(sources|dev|all)\.jar$" }
+        $new += Get-ChildItem $temp -Recurse -Filter $pattern | Where-Object { $_.Name -notmatch "-(sources|dev|all|javadoc|slim|remapped)\.jar$" }
     }
     if ($new.Count -eq 0) { Write-Host "   no jars in that build, skipping" -ForegroundColor Yellow; continue }
 
