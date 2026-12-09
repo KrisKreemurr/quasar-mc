@@ -86,9 +86,9 @@ public final class EntityTint {
         // daylight next to a portal or lamp nothing is tinted (the grass there isn't either); at night it is.
         // Compared on vanilla's brightness curve, so a level-11 lamp in level-15 daylight adds nothing.
         float day = 1f - mc.level.getSkyDarken() / 15f;
-        float b = brightness(block), s = brightness(sky * day);
-        if (b <= s + 0.02f) return -1;
-        float strength = (b - s) / b;
+        float blockB = brightness(block), skyB = brightness(sky * day);
+        if (blockB <= skyB + 0.02f) return -1;
+        float strength = (blockB - skyB) / blockB;
         // Vanilla already tints block light warm; replacing it fully would overshoot, so stop at 85 %.
         strength *= 0.85f;
         int ri = (int) (255 * (1 + (r - 1) * strength));
