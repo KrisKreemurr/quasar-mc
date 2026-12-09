@@ -36,6 +36,7 @@
   "minecraft:end_gateway": [13, 13, 15],
   "minecraft:end_portal": [9, 13, 13],
   "minecraft:nether_portal": [12, 4, 15],
+  "immersive_portals:nether_portal_block": [12, 4, 15],
   "minecraft:crying_obsidian": [10, 4, 15],
   "minecraft:respawn_anchor": [10, 4, 15],
   "minecraft:amethyst_cluster": [13, 8, 15],
