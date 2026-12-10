@@ -15,6 +15,10 @@ public class QuasiumClient {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.client.event.ClientTickEvent.Post e) ->
                         io.github.kriskreemurr.quasarmc.quasium.light.LightColorHooks.flush());
+        // colored light baked into terrain when Quasar Meshelium can't draw it (GPUs without mesh shaders)
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ClientTickEvent.Post e) ->
+                        io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.tick());
         // spot light colours (fairy lights) belong to the world being left
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) ->

@@ -63,6 +63,16 @@ public final class ColorBridge {
         return c == null ? 0 : c[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)];
     }
 
+    /** True if the section being built on this thread belongs to another world (portal view). */
+    static boolean isForeignBuild() {
+        return FOREIGN_SECTION.get() || isForeignCompile();
+    }
+
+    /** Sections that currently hold colored light (keys as SectionPos.asLong). */
+    static java.util.List<Long> coloredSections() {
+        return new java.util.ArrayList<>(CELLS.keySet());
+    }
+
     /** Drop sections farther than {@code radius} sections (horizontally) from the camera section. */
     static void prune(int cx, int cz, int radius) {
         CELLS.keySet().removeIf(k -> Math.abs(SectionPos.x(k) - cx) > radius || Math.abs(SectionPos.z(k) - cz) > radius);
@@ -71,6 +81,7 @@ public final class ColorBridge {
 
     /** Colored Light setting changed: switch Meshelium's shader between color and plain. */
     public static void applySetting() {
+        VanillaColorLight.applySetting();
         if (!looked) init();
         try {
             if (setMode != null) setMode.invoke(io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig.coloredLight ? 2 : 0);

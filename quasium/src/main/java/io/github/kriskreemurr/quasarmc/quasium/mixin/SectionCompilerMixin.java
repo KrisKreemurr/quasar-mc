@@ -37,9 +37,18 @@ public class SectionCompilerMixin {
     @Inject(
             method = "compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;Ljava/util/List;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;",
             at = @At("RETURN"))
-    private void quasium$bucketFaces(CallbackInfoReturnable<SectionCompiler.Results> cir) {
-        RoundLight.end();
+    private void quasium$bucketFaces(SectionPos section, RenderSectionRegion region,
+                                     com.mojang.blaze3d.vertex.VertexSorting sorting,
+                                     net.minecraft.client.renderer.SectionBufferBuilderPack buffers,
+                                     java.util.List<?> extra,
+                                     CallbackInfoReturnable<SectionCompiler.Results> cir) {
         SectionCompiler.Results results = cir.getReturnValue();
+        // colored light for vanilla terrain (no Meshelium on this GPU): before round light's per-build state ends
+        if (results != null && io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.active()) {
+            for (MeshData mesh : results.renderedLayers.values())
+                io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.bake(section, mesh);
+        }
+        RoundLight.end();
         if (results == null) return;
         FaceBuckets[] buckets = null;
         try {
