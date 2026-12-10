@@ -60,7 +60,7 @@ public final class VanillaColorLight {
                 Quasium.LOGGER.info("Quasium colored light: {}", b == 2
                         ? "baked into terrain vertices (Quasar Meshelium isn't drawing terrain on this GPU)"
                         : "drawn by Quasar Meshelium");
-                if (b == 2 && level != null && QuasiumConfig.coloredLight) mc.levelRenderer.allChanged();
+                if (b == 2 && level != null && QuasiumConfig.coloredLight) mc.levelExtractor.allChanged();
             }
         }
         if (level == null) {
@@ -90,7 +90,7 @@ public final class VanillaColorLight {
     public static void applySetting() {
         if (backend != 2) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level != null) mc.levelRenderer.allChanged();
+        if (mc.level != null) mc.levelExtractor.allChanged();
     }
 
     private static int decideBackend() {
