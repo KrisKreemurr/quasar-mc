@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/crying_obsidian"
+      },
+      {
+        "model": "minecraft:block/crying_obsidian2"
+      },
+      {
+        "model": "minecraft:block/crying_obsidian3"
+      },
+      {
+        "model": "minecraft:block/crying_obsidian4"
+      }
+    ]
+  }
+}
