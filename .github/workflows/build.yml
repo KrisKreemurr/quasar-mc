@@ -73,6 +73,9 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      - name: No raw OpenGL calls (26.x renders with Vulkan)
+        run: python3 tools/check_no_raw_gl.py .
+
       - name: Frame generation DLLs into Quasium
         uses: actions/download-artifact@v4
         continue-on-error: true
