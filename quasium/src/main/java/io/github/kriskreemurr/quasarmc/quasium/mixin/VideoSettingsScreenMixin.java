@@ -428,6 +428,15 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.shadow_distance.tooltip")))
                 .width(150)
                 .build();
+        // block shadows draw the terrain from the sun with Quasar Meshelium: grayed (with the reason) on GPUs
+        // where Meshelium can't run, instead of a switch that silently does nothing
+        if (io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.vanillaTerrain()) {
+            Tooltip needs = Tooltip.create(Component.translatable("quasarmc_quasium.options.needs_mesh_shaders"));
+            blockShadows.active = false;
+            blockShadows.setTooltip(needs);
+            shadowDistance.active = false;
+            shadowDistance.setTooltip(needs);
+        }
         this.list.addSmall(shadowDistance, smoothCamera);
         Button frameGen = Button.builder(quasium$frameGenLabel(), button -> {
                     QuasiumConfig.frameGen = (QuasiumConfig.frameGen + 1) % 4;

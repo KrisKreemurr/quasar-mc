@@ -68,6 +68,7 @@ public final class VanillaColorLight {
             REBUILD.clear();
             return;
         }
+        if (backend == 2) VanillaSmartLeaves.tick();
         int darken = level.getSkyDarken();
         day = 1f - darken / 15f;
         if (!active()) {

@@ -246,7 +246,7 @@ public final class DynamicLights {
 
     public static boolean smoothOnGpu() {
         if (!mesheliumLooked) pushToMeshelium();
-        return meshelium != null;
+        return meshelium != null && !VanillaColorLight.vanillaTerrain();
     }
 
     /**

@@ -44,9 +44,12 @@ public class SectionCompilerMixin {
                                      CallbackInfoReturnable<SectionCompiler.Results> cir) {
         SectionCompiler.Results results = cir.getReturnValue();
         // colored light for vanilla terrain (no Meshelium on this GPU): before round light's per-build state ends
-        if (results != null && io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.active()) {
-            for (MeshData mesh : results.renderedLayers.values())
-                io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.bake(section, mesh);
+        if (results != null && io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.vanillaTerrain()) {
+            boolean color = io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.active();
+            for (Map.Entry<ChunkSectionLayer, MeshData> e : results.renderedLayers.entrySet()) {
+                if (color) io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.bake(section, e.getValue());
+                io.github.kriskreemurr.quasarmc.quasium.light.VanillaSmartLeaves.apply(section, e.getKey(), e.getValue());
+            }
         }
         RoundLight.end();
         if (results == null) return;
