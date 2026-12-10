@@ -60,7 +60,7 @@ public final class VanillaSmartLeaves {
             // restore at the ring, trim only past ring + 1: a dead band so the two never chase each other
             if (r <= 0 || Math.max(Math.abs(SectionPos.x(k) - cx), Math.abs(SectionPos.z(k) - cz)) <= r) {
                 it.remove();
-                level.setSectionDirty(SectionPos.x(k), SectionPos.y(k), SectionPos.z(k));
+                level.setSectionDirtyWithNeighbors(SectionPos.x(k), SectionPos.y(k), SectionPos.z(k));
                 restored++;
             }
         }
