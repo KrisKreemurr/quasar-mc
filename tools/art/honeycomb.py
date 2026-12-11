@@ -59,8 +59,7 @@ base=random.Random(int(sys.argv[5]) if len(sys.argv)>5 else 1)
 kinds=[]
 for pts in cells:
     rb=base.random(); rv=random.random()
-    r=rb if crosses(pts) else rv
-    kinds.append(pick(r))
+    kinds.append('honey' if crosses(pts) else pick(rv))   # border cells stay the user's honey: no strips at block edges
 for ci,pts in enumerate(cells):
     # unwrap the cell's points around its first point to get a centre
     x0,y0=pts[0]
