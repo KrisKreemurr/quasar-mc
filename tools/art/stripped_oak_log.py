@@ -15,7 +15,9 @@ band=[random.choice([3,3,4,2]) for _ in range(N)]                    # per-colum
 for i in range(1,N): 
     if random.random()<0.6: band[i]=band[i-1]
 for y in range(N):
-    for x in range(N): o[x,y]=W[band[x]]+(255,)
+    for x in range(N):   # soft 2D blotches instead of column bands (no vertical stripes)
+        v=math.sin(2*math.pi*(x+0.6*y)/N*2+1.3)*math.sin(2*math.pi*(y-0.4*x)/N+0.7)+0.35*math.sin(2*math.pi*(2*x+3*y)/N)
+        o[x,y]=W[4 if v>0.55 else (2 if v<-0.6 else 3)]+(255,)
 for L in lines:
     for y in range(N):
         if any((y-s)%N<l for s,l in L['breaks']): continue

@@ -6,7 +6,7 @@ random.seed(seed); N=32
 lum=lambda c:0.299*c[0]+0.587*c[1]+0.114*c[2]
 im=Image.open(src).convert('RGB'); P=sorted({im.getpixel((x,y)) for x in range(32) for y in range(32)},key=lum); n=len(P)
 ph=[random.uniform(0,6.3) for _ in range(3)]
-g=[[2.6+0.7*math.sin(2*math.pi*2*x/N+ph[0])+0.4*math.sin(2*math.pi*5*x/N+ph[1]) for y in range(N)] for x in range(N)]
+g=[[2.6+0.7*math.sin(2*math.pi*(x+0.6*y)/N*2+ph[0])*math.sin(2*math.pi*(y-0.4*x)/N+ph[1])+0.3*math.sin(2*math.pi*(2*x+3*y)/N+ph[2]) for y in range(N)] for x in range(N)]   # 2D blotches, no vertical stripes
 D=dict(dark_oak=dict(gap=(2.0,3.4),amp=(0.6,1.8),f=[1,2,2],dark=0.55,knots=(1,2),brk=(0,2)),
        spruce=dict(gap=(2.2,3.0),amp=(0.2,0.7),f=[1],dark=0.5,knots=(1,1),brk=(0,1)),
        birch=dict(gap=(2.4,3.6),amp=(0.1,0.5),f=[1],dark=0.4,knots=(0,1),brk=(1,2)))[kind]
