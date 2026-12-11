@@ -13,4 +13,10 @@ public abstract class LevelExtractorMixin {
     private void quasium$frame(CallbackInfo ci) {
         EntityLod.newFrame();
     }
+
+    /** Quasar MC shadow-cache-1: every block/light change that re-meshes a section also re-reads it in the shadow block map. */
+    @Inject(method = "setSectionDirty(IIIZ)V", at = @At("HEAD"))
+    private void quasium$sectionDirty(int sectionX, int sectionY, int sectionZ, boolean playerChanged, CallbackInfo ci) {
+        io.github.kriskreemurr.quasarmc.quasium.shadow.ShadowHooks.sectionDirty(sectionX, sectionY, sectionZ);
+    }
 }

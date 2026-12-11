@@ -1074,9 +1074,11 @@ public final class PlayerShadows {
             terrainRedraws = 0;
             int reuses = mapReuses;
             mapReuses = 0;
-            line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain " + near + farS + ", %.1f casters, player map reused %d%%, CPU %.3f ms",
+            double blockReads = BlockShadowMap.reads / secs;
+            BlockShadowMap.reads = 0;
+            line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain " + near + farS + ", %.1f casters, player map reused %d%%, block map %.0f reads/s, CPU %.3f ms",
                     sumCasters / (double) frames, frames > 0 ? Math.round(100.0 * reuses / frames) : 0,
-                    sumNs / 1e6 / frames);
+                    blockReads, sumNs / 1e6 / frames);
         }
         sumNs = sumCasters = frames = 0;
         windowStart = now;

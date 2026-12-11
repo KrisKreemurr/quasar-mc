@@ -18,14 +18,35 @@ import java.nio.ByteOrder;
  * ({@link #editVersion}) and fades the shadow out by sky light in caves and indoors.
  *
  * <p>Built per chunk section (16x16x16). The map's origin moves in whole sections as the camera moves; sections still
- * inside the map are kept, new ones are read first, and a few sections are re-read every frame round-robin so block
- * changes show up within a fraction of a second.</p>
+ * inside the map are kept and new ones are read first. Block and light changes: Minecraft marks a section dirty to
+ * re-mesh it ({@code LevelExtractor.setSectionDirty}); that mark re-reads it here too ({@link #markDirty}), so a
+ * section is only read again when something in it changed. A slow time-based sweep (one section per
+ * {@link #SWEEP_NANOS}) catches anything changed without a mark.</p>
+ *
+ * <p>Quasar MC shadow-cache-1: before, one section (4096 blocks, plus a sky-light lookup per open block) was re-read
+ * every frame round-robin: ~450 sections/s at 450 FPS, ~7 % of the render thread in the 2026-12-10 profile.</p>
  */
 final class BlockShadowMap {
     static final int SIZE = 64;
     static final int WORDS = SIZE * SIZE * SIZE / 32;       // 8192 ints = 32 KB per layer
     private static final int S = SIZE / 16;                  // sections per axis
-    private static final int SECTIONS_PER_FRAME = 1;
+    /** at most this many sections read per frame (new or changed); the rest wait for later frames */
+    private static final int SECTIONS_PER_FRAME = 2;
+    /** safety sweep: one section re-read this often even without a change mark (full map every ~6 s) */
+    private static final long SWEEP_NANOS = 100_000_000L;
+    private long lastSweep;
+    /** sections Minecraft marked dirty (world section coords packed), from any thread; drained in update() */
+    private static final it.unimi.dsi.fastutil.longs.LongOpenHashSet MARKED = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    private boolean[] stale = new boolean[(SIZE / 16) * (SIZE / 16) * (SIZE / 16)];
+    /** sections read, for F3 */
+    static int reads;
+
+    /** Minecraft marked section sx/sy/sz (section coordinates) dirty: re-read it if it's in the map. Any thread. */
+    static void markDirty(int sx, int sy, int sz) {
+        synchronized (MARKED) {
+            MARKED.add(net.minecraft.core.SectionPos.asLong(sx, sy, sz));
+        }
+    }
     /** per block state: full light-blocking cube (position-independent for almost every block) */
     private final java.util.IdentityHashMap<BlockState, Boolean> fullCube = new java.util.IdentityHashMap<>();
 
@@ -76,20 +97,43 @@ final class BlockShadowMap {
             java.util.Arrays.fill(skyLo, 0);
             java.util.Arrays.fill(skyHi, 0);
             java.util.Arrays.fill(ready, false);
+            java.util.Arrays.fill(stale, false);
             ox = nox; oy = noy; oz = noz;
             dirty = true; version++; editVersion++;
         } else if (nox != ox || noy != oy || noz != oz) {
             shift(nox, noy, noz);
         }
-        // sections not read yet first, then round-robin refresh (block changes)
+        drainMarks();
+        // sections not read yet first, then changed ones, then a slow sweep
         int done = 0;
         for (int i = 0; i < ready.length && done < SECTIONS_PER_FRAME; i++) {
             if (!ready[i]) { read(i); done++; }
         }
-        while (done < SECTIONS_PER_FRAME) {
+        for (int i = 0; i < stale.length && done < SECTIONS_PER_FRAME; i++) {
+            if (stale[i]) { read(i); done++; }
+        }
+        long now = System.nanoTime();
+        if (done < SECTIONS_PER_FRAME && now - lastSweep >= SWEEP_NANOS) {
+            lastSweep = now;
             read(cursor);
             cursor = (cursor + 1) % ready.length;
-            done++;
+        }
+    }
+
+    private void drainMarks() {
+        long[] keys;
+        synchronized (MARKED) {
+            if (MARKED.isEmpty()) return;
+            keys = MARKED.toLongArray();
+            MARKED.clear();
+        }
+        if (ox == Integer.MIN_VALUE) return;
+        for (long k : keys) {
+            int sx = (net.minecraft.core.SectionPos.x(k) << 4) - ox >> 4;
+            int sy = (net.minecraft.core.SectionPos.y(k) << 4) - oy >> 4;
+            int sz = (net.minecraft.core.SectionPos.z(k) << 4) - oz >> 4;
+            if (sx < 0 || sy < 0 || sz < 0 || sx >= S || sy >= S || sz >= S) continue;
+            stale[sectionIndex(sx, sy, sz)] = true;
         }
     }
 
@@ -127,6 +171,7 @@ final class BlockShadowMap {
     private void shift(int nox, int noy, int noz) {
         int[] ns = new int[WORDS], nl = new int[WORDS], nd = new int[WORDS], nh = new int[WORDS];
         boolean[] nr = new boolean[ready.length];
+        boolean[] nst = new boolean[stale.length];
         for (int sy = 0; sy < S; sy++) for (int sz = 0; sz < S; sz++) for (int sx = 0; sx < S; sx++) {
             // where this new section sits in the old map
             int osx = sx + (nox - ox) / 16, osy = sy + (noy - oy) / 16, osz = sz + (noz - oz) / 16;
@@ -141,8 +186,9 @@ final class BlockShadowMap {
                 if (get(skyHi, from)) set(nh, to);
             }
             nr[sectionIndex(sx, sy, sz)] = true;
+            nst[sectionIndex(sx, sy, sz)] = stale[sectionIndex(osx, osy, osz)];
         }
-        solid = ns; leaves = nl; skyLo = nd; skyHi = nh; ready = nr;
+        solid = ns; leaves = nl; skyLo = nd; skyHi = nh; ready = nr; stale = nst;
         ox = nox; oy = noy; oz = noz;
         dirty = true; version++;
     }
@@ -188,6 +234,8 @@ final class BlockShadowMap {
             if (put(skyHi, i, (step & 2) != 0)) dirty = true;
         }
         ready[si] = true;
+        stale[si] = false;
+        reads++;
         if (changed) { dirty = true; version++; if (refresh) editVersion++; }
     }
 
