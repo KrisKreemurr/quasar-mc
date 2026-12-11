@@ -1,6 +1,6 @@
 import math, random, sys
 from PIL import Image
-seed=int(sys.argv[1]); out=sys.argv[2]; R=float(sys.argv[3]); checks=int(sys.argv[4]); P=float(sys.argv[5])
+seed=int(sys.argv[1]); out=sys.argv[2]; R=float(sys.argv[3]); checks=int(sys.argv[4]); P=float(sys.argv[5]); STRIP=len(sys.argv)>6
 random.seed(seed); N=32; c=15.5
 side=Image.open('/tmp/log2/oak_main.png').convert('RGBA'); spx=side.load()
 BARK=sorted({spx[x,y][:3] for x in range(N) for y in range(N)},key=sum)    # darker log palette, dark -> light
@@ -19,6 +19,11 @@ for y in range(N):
             # map the corner pixels onto the side texture (radial position -> column), so the bark looks like the side
             # bark that wraps around the log: long bands following the outline, broken into long dashes
             t=rr-R
+            if STRIP:                                                 # stripped: no bark, outer sapwood rings to the edge
+                ring=(rr+0.6*math.sin(2*a+ph[2]))/3.1; f=ring%1.0
+                idx=(4 if int(ring)%2==0 else 3) if f<0.7 else 2
+                if t<0.9: idx=1
+                o[x,y]=WOOD[idx]+(255,); continue
             if t<0.9: o[x,y]=BARK[0]+(255,); continue                  # dark line where bark meets wood
             band=int((t-0.9)/1.25)
             arc=(a+math.pi)*(R+t)                                     # distance along the outline
@@ -30,7 +35,7 @@ for y in range(N):
             o[x,y]=BARK[min(tone,len(BARK)-1)]+(255,)
             continue
         if rr>R-1.0:                                                  # cambium: thin light ring just inside the bark
-            o[x,y]=WOOD[4]+(255,); continue
+            o[x,y]=WOOD[4 if not STRIP else 5]+(255,); continue
         # growth rings: wide light earlywood bands, thin darker latewood lines
         ring=(rr+0.6*math.sin(2*a+ph[2]))/3.1                       # fewer, bolder rings
         f=ring%1.0; band=int(ring)
