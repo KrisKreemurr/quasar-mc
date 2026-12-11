@@ -28,6 +28,8 @@
     "SubmitNodeCollectionTintMixin",
     "VideoSettingsScreenMixin",
     "MouseHandlerSmoothMixin",
+    "ParticleCullingMixin",
+    "QuadParticleGroupCullMixin",
     "ChannelAccessor",
     "SoundOptionsNoMusicMixin"
   ],
