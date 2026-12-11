@@ -484,12 +484,12 @@ public final class PlayerShadows {
             GpuDevice device = RenderSystem.getDevice();
             CommandEncoder encoder = device.createCommandEncoder();
             float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-            setFiguraExtraPass(true);
+            // NOT Figura's extra pass: its cache runs at the shadow rate (60/s) and lags the pose on screen, so the data
+            // pixels missed the visible body every other frame and the shade flickered. The main cache is this frame's pose.
             try {
                 // (the world pass ignores the player data, so it needn't be cleared again for it)
                 drawPlayerData(mc, mc.getEntityRenderDispatcher(), mc.level, main, main.pos, partialTick, w, h, device, encoder);
             } finally {
-                setFiguraExtraPass(false);
                 buffers.endFrame();
             }
             Matrix4f inv = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();

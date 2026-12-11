@@ -249,7 +249,13 @@ void main()
         }
         // shade from terrain and trees on players (Quasium players-in-shade): never from a player's own shadow map
         if (uMap2.w > 0.5 && cov < 1.0) {
-            float tc = worldCoverage(pdata.xyz, pn);
+            // 4 taps a few pixels apart: a moving body slides across the terrain map's texels, and one tap per pixel
+            // made leaf shade sparkle; the average gives a soft, steady dapple
+            vec3 t1 = normalize(cross(pn, abs(pn.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+            vec3 t2 = cross(pn, t1);
+            const float S = 0.09;
+            float tc = 0.25 * (worldCoverage(pdata.xyz + t1 * S, pn) + worldCoverage(pdata.xyz - t1 * S, pn)
+                    + worldCoverage(pdata.xyz + t2 * S, pn) + worldCoverage(pdata.xyz - t2 * S, pn));
             if (tc > 0.0) cov = max(cov, tc * skyShadowFactor(pdata.xyz + pn * 0.5));
         }
         if (cov <= 0.0) discard;
