@@ -23,7 +23,8 @@ layout(std140) uniform ShadowUniforms
     vec4 uSun;            // xyz = direction towards the sun
     vec4 uMap;            // xyz = camera's block corner relative to the block map origin, w = block shadows on
     vec4 uMap2;           // x = highest map row with anything that blocks sunlight (-1 = none),
-                          // y = where the near terrain map fades out, z = shadow distance (blocks)
+                          // y = where the near terrain map fades out, z = shadow distance (blocks),
+                          // w = pass: 0 world, 1 players only (shade from terrain, not from players), 2 everything
     mat4 uTerrainViewProj; // camera-relative world -> cached terrain map clip space
     vec4 uTerrainParams;   // x = 1 / terrain map size, y = terrain map valid, z = terrain normal offset (blocks),
                            // w = blend towards the next sun step's map (0 = first map only)
@@ -194,6 +195,28 @@ float coverage(vec3 pos, int mode, float r)
     return hits / n;
 }
 
+// terrain shade (near map, far cascade, distant big casters) at p with surface normal nrm, 0..1
+float worldCoverage(vec3 p, vec3 nrm)
+{
+    if (!(uTerrainParams.y > 0.5 || uFarParams.y > 0.5)) return 0.0;
+    float dist = length(p.xz);
+    float nearEnd = uMap2.y;
+    float nearW = uTerrainParams.y > 0.5 ? 1.0 - smoothstep(nearEnd - 8.0, nearEnd, dist) : 0.0;
+    float tc = 0.0;
+    if (nearW > 0.0) tc += nearW * terrainCoverage(p + nrm * uTerrainParams.z);
+    float farFade = uFarParams.y > 0.5 ? 1.0 - smoothstep(uMap2.z - 16.0, uMap2.z, dist) : 0.0;
+    if (nearW < 1.0 && farFade > 0.0) {
+        tc += (1.0 - nearW) * farFade * terrainMapCoverage(FarDepth, uFarViewProj, p + nrm * uFarParams.z,
+                uFarParams.x, uFarParams.w);
+    }
+    if (nearW > 0.0 && farFade > 0.0) {
+        float distant = terrainMapCoverage(FarDepth, uFarViewProj, p + nrm * uFarParams.z, uFarParams.x,
+                uFarParams.w * 160.0);
+        tc = max(tc, distant * farFade);
+    }
+    return tc;
+}
+
 void main()
 {
     // derivatives first (before any discard): one pixel step in clip space, and which way clip-space y runs on screen
@@ -210,10 +233,11 @@ void main()
     vec4 pdata = texelFetch(PlayerData, px, 0);
     float pdepth = texelFetch(PlayerDepth, px, 0).r;
     int style = int(uScreen.z + 0.5);
-    if (pdata.w > 0.5 && abs(pdepth - d) <= max(1e-7, d * 1e-4)) {
+    if (uMap2.w > 0.5 && pdata.w > 0.5 && abs(pdepth - d) <= max(1e-7, d * 1e-4)) { // (pass 0 has no player data)
         vec3 pn = unpackNormal(pdata.w);
         if (dot(pn, uSun.xyz) < 0.08) discard;
-        float cov;
+        float cov = 0.0;
+        if (uMap2.w > 1.5) {
         if (style == 0) {
             cov = inShadow(pdata.xyz + pn * uParams.z) ? 1.0 : 0.0;          // skin-pixel centre, on or off
         } else if (style == 1) {
@@ -222,11 +246,18 @@ void main()
             vec3 raw = worldAt(px, vNdc) + pn * uParams.z;                    // true surface point, not grid-locked
             cov = coverage(raw, style == 2 ? 0 : 2, uParams.w);
         }
+        }
+        // shade from terrain and trees on players (Quasium players-in-shade): never from a player's own shadow map
+        if (uMap2.w > 0.5 && cov < 1.0) {
+            float tc = worldCoverage(pdata.xyz, pn);
+            if (tc > 0.0) cov = max(cov, tc * skyShadowFactor(pdata.xyz + pn * 0.5));
+        }
         if (cov <= 0.0) discard;
         fragColor = vec4(1.0 - uParams.x * cov * (1.0 - uShadowTint.rgb), 1.0);
         return;
     }
 
+    if (uMap2.w > 0.5 && uMap2.w < 1.5) discard; // players-only pass: the world was shaded earlier
     vec3 p = worldAt(px, vNdc);
     // surface direction from the neighbours, taking the closer one on each axis so edges between objects do not mix
     vec3 pr = worldAt(min(px + ivec2(1, 0), size - 1), vNdc + sx);

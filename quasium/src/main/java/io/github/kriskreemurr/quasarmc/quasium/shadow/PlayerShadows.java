@@ -201,9 +201,16 @@ public final class PlayerShadows {
         }
     }
 
+    /** 0 world, 1 players only (terrain shade on players), 2 everything (self-shadows): see player_shadow.fsh uMap2.w */
+    private static float applyMode;
+
     /** LevelRenderer.render TAIL: the whole world is drawn, the hand and HUD are not. */
     public static void endOfWorld(CameraRenderState camera) {
-        if (doneThisFrame) return;
+        if (doneThisFrame) {
+            // players-in-shade: the world got its shadows before entities; players get the terrain's shade now
+            if (!QuasiumConfig.selfShadows && QuasiumConfig.playersInShade) playersInShade(camera);
+            return;
+        }
         doneThisFrame = true;
         // self-shadows need the players in the depth image, so they always run here; so does the no-Meshelium case
         render(camera, QuasiumConfig.selfShadows);
@@ -450,9 +457,52 @@ public final class PlayerShadows {
         aStrength = strength; aSunX = sunX; aSunY = sunY; aSize = size; aTexel = texel;
         aTexelsPerBlock = texelsPerBlock; aBlockOn = blockOn; aLevel = level; aFrameValid = true;
         Matrix4f invViewProj = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
-        apply(device, encoder, cam, invViewProj, mainColor, mainDepth, w, h, dataColorView, dataDepthView);
+        applyMode = withPlayerData ? 2f : 0f;
+        try {
+            apply(device, encoder, cam, invViewProj, mainColor, mainDepth, w, h, dataColorView, dataDepthView);
+        } finally {
+            applyMode = 0f;
+        }
         appliedThisFrame = true;
         return casters;
+    }
+
+    /**
+     * Quasium players-in-shade-1: trees, roofs and cliffs darken players standing in their shade. The world's shadow
+     * pass runs before entities (so players never shadow themselves); this second, small pass draws the players'
+     * skin-pixel data and shades only those pixels, from the terrain maps (never the player map).
+     */
+    private static void playersInShade(CameraRenderState main) {
+        if (failed || !appliedThisFrame || !aBlockOn || main == null || main.pos == null) return;
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level == null || mc.level != aLevel) return;
+            RenderTarget mainTarget = mc.gameRenderer.mainRenderTarget();
+            GpuTextureView mainColor = mainTarget.getColorTextureView(), mainDepth = mainTarget.getDepthTextureView();
+            int w = mainTarget.width, h = mainTarget.height;
+            if (mainColor == null || mainDepth == null || w <= 0 || h <= 0) return;
+            GpuDevice device = RenderSystem.getDevice();
+            CommandEncoder encoder = device.createCommandEncoder();
+            float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+            setFiguraExtraPass(true);
+            try {
+                // (the world pass ignores the player data, so it needn't be cleared again for it)
+                drawPlayerData(mc, mc.getEntityRenderDispatcher(), mc.level, main, main.pos, partialTick, w, h, device, encoder);
+            } finally {
+                setFiguraExtraPass(false);
+                buffers.endFrame();
+            }
+            Matrix4f inv = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
+            applyMode = 1f;
+            try {
+                apply(device, encoder, main.pos, inv, mainColor, mainDepth, w, h, dataColorView, dataDepthView);
+            } finally {
+                applyMode = 0f;
+            }
+        } catch (Throwable t) {
+            failed = true;
+            Quasium.LOGGER.error("[Quasium] players-in-shade pass failed; shadows turned off until restart", t);
+        }
     }
 
     // values of this frame's shadow render, for applying it to other views of the same world (portals, mirrors)
@@ -503,7 +553,8 @@ public final class PlayerShadows {
                     .putFloat(204, blockOn ? 1f : 0f);
             // y = where the near terrain map fades out, z = where the shadow distance ends (blocks)
             float reach = QuasiumConfig.shadowDistance * 16f;
-            ub.putFloat(208, blocks.maxY()).putFloat(212, Math.min(52f, reach)).putFloat(216, reach);
+            ub.putFloat(208, blocks.maxY()).putFloat(212, Math.min(52f, reach)).putFloat(216, reach)
+                    .putFloat(220, applyMode);
             boolean farUse = blockOn && farValid && farOn;
             if (farUse) {
                 new Matrix4f(far.proj).mul(far.view).translate((float) (cam.x - far.sunPos.x),

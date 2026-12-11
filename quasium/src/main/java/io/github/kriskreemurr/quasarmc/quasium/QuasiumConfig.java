@@ -49,6 +49,8 @@ public final class QuasiumConfig {
     public static final int[] SHADOW_DISTANCES = {2, 4, 8, 16};
     /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */
     public static volatile boolean selfShadows = false;
+    /** Players standing in the shade of terrain, trees and roofs are darkened (never by their own shadow). */
+    public static volatile boolean playersInShade = true;
     /** Smooth camera (Voices of the Void style): 0 off, 1 snappy, 2 smooth. */
     public static volatile int smoothCamera = 1;
     /** Vanilla background music (menus, overworld, Nether...). Off: music only comes from jukeboxes/discs. Config file only. */
@@ -107,6 +109,7 @@ public final class QuasiumConfig {
             if (java.util.Arrays.stream(SHADOW_DISTANCES).noneMatch(d -> d == shadowDistance)) shadowDistance = 8;
             smoothCamera = clamp(Integer.parseInt(p.getProperty("smoothCamera", "1")), 0, 2);
             selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
+            playersInShade = Boolean.parseBoolean(p.getProperty("playersInShade", "true"));
             backgroundMusic = Boolean.parseBoolean(p.getProperty("backgroundMusic", "false"));
             jukeboxFilter = Boolean.parseBoolean(p.getProperty("jukeboxFilter", "true"));
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
@@ -137,6 +140,7 @@ public final class QuasiumConfig {
         p.setProperty("mobMeshes", Boolean.toString(mobMeshes));
         p.setProperty("shadowDistance", Integer.toString(shadowDistance));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
+        p.setProperty("playersInShade", Boolean.toString(playersInShade));
         p.setProperty("smoothCamera", Integer.toString(smoothCamera));
         p.setProperty("backgroundMusic", Boolean.toString(backgroundMusic));
         p.setProperty("jukeboxFilter", Boolean.toString(jukeboxFilter));
