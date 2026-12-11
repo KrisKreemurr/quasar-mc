@@ -351,12 +351,19 @@ public final class PlayerShadows {
             if (casters == 0 && !blockOn) return 0;
         } else {
             mapFresh = false;
-            List<? extends Entity> players = level.players();
-            for (Entity p : players) {
-                if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r2) continue;
+            boolean others = QuasiumConfig.entityShadows;
+            Iterable<? extends Entity> candidates = others ? level.entitiesForRendering() : level.players();
+            casterFrame++;
+            for (Entity p : candidates) {
+                boolean player = p instanceof net.minecraft.world.entity.player.Player;
+                if (!player && !castsEntityShadow(p)) continue;
+                if (p.isRemoved() || p.isSpectator() || p.isInvisible()) continue;
+                // big casters (trains, contraptions) by their nearest point, not their centre
+                if ((player ? p.distanceToSqr(cam) : p.getBoundingBox().distanceToSqr(cam)) > r2) continue;
                 // without block shadows a player in shade would cast onto shaded ground; with them, the shadows merge
                 if (!blockOn && !seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
-                EntityRenderState state = extract(mc, erd, p, partialTick);
+                EntityRenderState state = player ? extract(mc, erd, p, partialTick) : tickState(erd, p, partialTick, level);
+                if (state == null) continue;
                 stripForShadowMap(state);
                 // move the caster (in the shadow map only) to the nearest receiver pixel on the ground grid: the shadow then
                 // slides as one rigid shape in whole pixels instead of re-rasterizing at a fresh sub-pixel offset every
@@ -1048,6 +1055,65 @@ public final class PlayerShadows {
     }
 
     /** no name tag and no round blob shadow in the shadow map (both would cast a shadow) */
+    // --- entity shadows (entity-shadows-1) ---------------------------------------------------------------------------
+    // Mobs, vehicles and Create contraptions (trains) cast sun shadows too. Their pose is worked out once per game
+    // tick (20/s, like the game's own animation), and only their position follows every frame, so a moving train's
+    // shadow glides with it. Only within the player map's reach (CASTER_RADIUS around you).
+    private static final class Held {
+        EntityRenderState state;
+        int tick;
+        long builtNs, usedFrame;
+        ClientLevel level;
+    }
+    private static final java.util.Map<Entity, Held> held = new java.util.IdentityHashMap<>();
+    private static long casterFrame;
+    private static Class<?> contraptionClass;
+    private static boolean contraptionLooked;
+
+    private static boolean castsEntityShadow(Entity e) {
+        if (e instanceof net.minecraft.world.entity.LivingEntity || e instanceof net.minecraft.world.entity.vehicle.VehicleEntity)
+            return true;
+        if (!contraptionLooked) {
+            contraptionLooked = true;
+            try {
+                contraptionClass = Class.forName("com.simibubi.create.content.contraptions.AbstractContraptionEntity",
+                        false, PlayerShadows.class.getClassLoader());
+            } catch (Throwable ignored) {
+                contraptionClass = null; // no Create
+            }
+        }
+        return contraptionClass != null && contraptionClass.isInstance(e);
+    }
+
+    private static EntityRenderState tickState(EntityRenderDispatcher erd, Entity e, float partialTick, ClientLevel level) {
+        long now = System.nanoTime();
+        Held h = held.get(e);
+        if (h != null && h.tick == e.tickCount && h.level == level && now - h.builtNs < 60_000_000L) {
+            Vec3 pos = e.getPosition(partialTick);
+            h.state.x = pos.x;
+            h.state.y = pos.y;
+            h.state.z = pos.z;
+            h.usedFrame = casterFrame;
+            return h.state;
+        }
+        if (h == null) {
+            h = new Held();
+            held.put(e, h);
+        }
+        try {
+            h.state = erd.extractEntity(e, partialTick);
+        } catch (Throwable t) {
+            held.remove(e);
+            return null;
+        }
+        h.tick = e.tickCount;
+        h.builtNs = now;
+        h.level = level;
+        h.usedFrame = casterFrame;
+        if ((casterFrame & 255) == 0) held.entrySet().removeIf(en -> en.getKey().isRemoved() || casterFrame - en.getValue().usedFrame > 512);
+        return h.state;
+    }
+
     private static void stripForShadowMap(EntityRenderState state) {
         lookFields();
         try {

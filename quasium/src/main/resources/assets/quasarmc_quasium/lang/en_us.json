@@ -40,6 +40,8 @@
   "key.quasarmc_quasium.f3_snapshot": "Copy F3 Snapshot",
   "quasarmc_quasium.options.needs_mesh_shaders": "Needs a GPU with mesh shaders (GeForce GTX 16 / RTX 20 series, Radeon RX 6000 or newer). This GPU draws terrain with the vanilla renderer.",
   "quasarmc_quasium.options.block_shadows": "Block Shadows",
+  "quasarmc_quasium.options.entity_shadows": "Entity Shadows",
+  "quasarmc_quasium.options.entity_shadows.tooltip": "Mobs, minecarts, boats and Create trains near you cast sharp sun shadows like players do. Their pose updates 20 times a second (the game's own rate); the shadow still follows them smoothly.",
   "quasarmc_quasium.options.block_shadows.tooltip": "Terrain, trees and buildings cast sharp sun shadows. How far they reach: Shadow Distance.",
   "quasarmc_quasium.options.smooth_camera": "Smooth Camera",
   "quasarmc_quasium.options.smooth_camera.snappy": "Snappy",

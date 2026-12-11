@@ -455,7 +455,16 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
             shadowDistance.active = false;
             shadowDistance.setTooltip(needs);
         }
-        this.list.addSmall(shadowDistance, smoothCamera);
+        Button entityShadows = Button.builder(quasium$entityShadowsLabel(), button -> {
+                    QuasiumConfig.entityShadows = !QuasiumConfig.entityShadows;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$entityShadowsLabel());
+                })
+                .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.entity_shadows.tooltip")))
+                .width(150)
+                .build();
+        this.list.addSmall(entityShadows, shadowDistance);
+        this.list.addSmall(smoothCamera, null);
         Button frameGen = Button.builder(quasium$frameGenLabel(), button -> {
                     QuasiumConfig.frameGen = (QuasiumConfig.frameGen + 1) % 4;
                     QuasiumConfig.save();
@@ -531,6 +540,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
             value = Component.translatable("quasarmc_quasium.options.frame_gen.restart", value);
         }
         return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.frame_gen"), value);
+    }
+
+    @Unique
+    private static Component quasium$entityShadowsLabel() {
+        return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.entity_shadows"),
+                QuasiumConfig.entityShadows ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
     }
 
     @Unique
