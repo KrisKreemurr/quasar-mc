@@ -6,3 +6,5 @@ to use one, copy it over the matching file in `quasium/src/main/resources/assets
 | File | Alternate for | Notes |
 |---|---|---|
 | `obsidian_calm.png` | `obsidian.png` | Option 1 of the 2026-12-10 rebuild: smoother, calmer shard faces (worn/polished look). The game uses option B (jagged). |
+| `diorite_light.png` | `diorite.png` | Option 2 of the 2026-12-10 rebuild: whiter base, fewer and bigger crystals (Minecraft-style). |
+| `diorite_grey.png` | `diorite.png` | Option 4: greyer base, bigger crystal clusters (moody). The game uses option 5 plus three crowded small-crystal variants. |
