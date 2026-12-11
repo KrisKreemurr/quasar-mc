@@ -1,0 +1,106 @@
+{
+  "variants": {
+    "axis=x": [
+      {
+        "model": "minecraft:block/spruce_log_horizontal",
+        "x": 90,
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log2_horizontal",
+        "x": 90,
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log3_horizontal",
+        "x": 90,
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log4_horizontal",
+        "x": 90,
+        "y": 90
+      }
+    ],
+    "axis=y": [
+      {
+        "model": "minecraft:block/spruce_log"
+      },
+      {
+        "model": "minecraft:block/spruce_log",
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log",
+        "y": 180
+      },
+      {
+        "model": "minecraft:block/spruce_log",
+        "y": 270
+      },
+      {
+        "model": "minecraft:block/spruce_log2"
+      },
+      {
+        "model": "minecraft:block/spruce_log2",
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log2",
+        "y": 180
+      },
+      {
+        "model": "minecraft:block/spruce_log2",
+        "y": 270
+      },
+      {
+        "model": "minecraft:block/spruce_log3"
+      },
+      {
+        "model": "minecraft:block/spruce_log3",
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log3",
+        "y": 180
+      },
+      {
+        "model": "minecraft:block/spruce_log3",
+        "y": 270
+      },
+      {
+        "model": "minecraft:block/spruce_log4"
+      },
+      {
+        "model": "minecraft:block/spruce_log4",
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log4",
+        "y": 180
+      },
+      {
+        "model": "minecraft:block/spruce_log4",
+        "y": 270
+      }
+    ],
+    "axis=z": [
+      {
+        "model": "minecraft:block/spruce_log_horizontal",
+        "x": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log2_horizontal",
+        "x": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log3_horizontal",
+        "x": 90
+      },
+      {
+        "model": "minecraft:block/spruce_log4_horizontal",
+        "x": 90
+      }
+    ]
+  }
+}
