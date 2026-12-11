@@ -358,7 +358,7 @@ public final class PlayerShadows {
             casters = mapCasters;
             mapFresh = false;
             mapReuses++;
-            if (casters == 0 && !blockOn) return 0;
+            if (casters == 0 && !blockOn && !QuasiumConfig.entityShadows) return 0;
         } else {
             mapFresh = false;
             boolean others = QuasiumConfig.entityShadows;
@@ -386,7 +386,7 @@ public final class PlayerShadows {
                 castingNext.add(p.getId());
                 casters++;
             }
-            if (casters == 0 && !blockOn) return 0;
+            if (casters == 0 && !blockOn && !QuasiumConfig.entityShadows) return 0;
 
             // --- draw the shadow map ----------------------------------------------------------------------------------
             ensureTarget(device, size);
@@ -429,6 +429,10 @@ public final class PlayerShadows {
         mapCasting = java.util.Set.copyOf(castingNext);
         mapFresh = true;
         }
+
+        // --- far entity map: mobs, vehicles and trains past the player map's reach ---------------------------------
+        updateEntityFar(mc, erd, level, main, cam, partialTick, sunX, sunY, view, device, encoder);
+        castingNext.addAll(entFarCasting);
 
         // --- cached terrain map ------------------------------------------------------------------------------------
         nearDrewThisFrame = false;
@@ -552,7 +556,7 @@ public final class PlayerShadows {
             float[][] quad = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
             for (float[] v : quad) vb.putFloat(v[0]).putFloat(v[1]).putFloat(0f);
             vb.flip();
-            ByteBuffer ub = stack.calloc(768);
+            ByteBuffer ub = stack.calloc(1024);
             invViewProj.get(0, ub);
             shadowViewProj.get(64, ub);
             ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
@@ -588,6 +592,13 @@ public final class PlayerShadows {
             ub.putFloat(720, insets).putFloat(724, 1f / INSET_SIZE).putFloat(728, 1f / (INSET_NEAR + INSET_FAR))
                     .putFloat(732, 1.5f * INSET_SPAN / INSET_SIZE);
             ub.putFloat(736, QuasiumConfig.playersInShade ? 1f : 0f);
+            boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
+            if (entUse) {
+                new Matrix4f(entFarProj).mul(entFarView).translate((float) (cam.x - entFarSun.x),
+                        (float) (cam.y - entFarSun.y), (float) (cam.z - entFarSun.z)).get(752, ub);
+            }
+            ub.putFloat(816, 1f / ENT_FAR_SIZE).putFloat(820, entUse ? 1f : 0f)
+                    .putFloat(824, 1.5f * ENT_FAR_SPAN / ENT_FAR_SIZE).putFloat(828, 0.06f / (2f * DEPTH_RANGE));
             // cached terrain map: camera-relative world -> its clip space; x = 1 / size, y = valid
             boolean terrainOn = blockOn && terrainValid;
             float blend = terrainOn ? terrainBlend : 0f;
@@ -627,6 +638,7 @@ public final class PlayerShadows {
                 pass.setUniform("BlockLeaves", blockLeaves);
                 pass.setUniform("BlockSkyHi", blockSkyHi);
                 pass.setUniform("ShadowUniforms", uniforms);
+                pass.setUniform("EntityFar", entFarValid && entFarDepthView != null ? entFarDepthView : depthView, sampler);
                 for (int i = 0; i < INSET_MAX; i++) {
                     pass.setUniform("Inset" + i, i < insetCount && insetDepthView[i] != null ? insetDepthView[i] : depthView, sampler);
                 }
@@ -674,6 +686,130 @@ public final class PlayerShadows {
             Quasium.LOGGER.error("[Quasium] shadows on portal views failed; shadows turned off until restart", t);
             return false;
         }
+    }
+
+    // --- far entity shadow map (entity-shadows-far-1) -----------------------------------------------------------------
+    // The player map (32 blocks across, casters within 14 blocks) is sharp but small: mob and train shadows vanished
+    // under a chunk away. Entities from there out to 64 blocks go into a second, coarser map (128 blocks across,
+    // 8 pixels per block), redrawn once per game tick (20/s, the rate their poses change anyway), snapped to its own
+    // pixels so it doesn't shimmer. Disjoint casters: nothing is drawn in both maps.
+    private static final int ENT_FAR_SIZE = 1024;
+    private static final float ENT_FAR_SPAN = 128f;
+    private static final double ENT_FAR_RADIUS = 64.0;
+    private static final int ENT_FAR_MAX = 96;
+    private static GpuTexture entFarColor, entFarDepth;
+    private static GpuTextureView entFarColorView, entFarDepthView;
+    private static Matrix4f entFarView, entFarProj;
+    private static Vec3 entFarSun;
+    private static boolean entFarValid;
+    private static long entFarTick = Long.MIN_VALUE, entFarNs;
+    private static double entFarAngle = Double.NaN;
+    private static int entFarCasters;
+    private static java.util.Set<Integer> entFarCasting = java.util.Set.of();
+    private static long entFarDraws;
+
+    private static void updateEntityFar(Minecraft mc, EntityRenderDispatcher erd, ClientLevel level, CameraRenderState main,
+                                        Vec3 cam, float partialTick, double sunX, double sunY, Matrix4f view,
+                                        GpuDevice device, CommandEncoder encoder) {
+        if (!QuasiumConfig.entityShadows) {
+            entFarValid = false;
+            entFarCasting = java.util.Set.of();
+            entFarCasters = 0;
+            return;
+        }
+        long tick = level.getGameTime();
+        long now = System.nanoTime();
+        double ang = Math.atan2(sunY, sunX);
+        // once per game tick (or every 50 ms in a world that doesn't tick), and when the sun steps
+        if (entFarValid && tick == entFarTick && ang == entFarAngle && now - entFarNs < 50_000_000L) return;
+        entFarTick = tick;
+        entFarNs = now;
+        entFarAngle = ang;
+
+        Vector4f right = view.getRow(0, new Vector4f());
+        Vector4f up = view.getRow(1, new Vector4f());
+        Vector4f back = view.getRow(2, new Vector4f());
+        double texel = ENT_FAR_SPAN / ENT_FAR_SIZE;
+        double cr = Math.floor(dot(cam, right) / texel) * texel;
+        double cu = Math.floor(dot(cam, up) / texel) * texel;
+        double cb = dot(cam, back);
+        Vec3 center = new Vec3(right.x * cr + up.x * cu + back.x * cb, right.y * cr + up.y * cu + back.y * cb,
+                right.z * cr + up.z * cu + back.z * cb);
+        float half = ENT_FAR_SPAN * 0.5f;
+        Matrix4f proj = new Matrix4f().setOrtho(-half, half, -half, half,
+                (float) SUN_DISTANCE + DEPTH_RANGE, (float) SUN_DISTANCE - DEPTH_RANGE, true);
+        Vec3 sunPos = center.add(sunX * SUN_DISTANCE, sunY * SUN_DISTANCE, 0.0);
+        CameraRenderState sunCam = sunCamera(main, sunPos, view, proj);
+
+        double nearR2 = CASTER_RADIUS * CASTER_RADIUS, farR2 = ENT_FAR_RADIUS * ENT_FAR_RADIUS;
+        List<Entity> list = new java.util.ArrayList<>();
+        for (Entity e : level.entitiesForRendering()) {
+            if (e instanceof net.minecraft.world.entity.player.Player) continue;
+            if (!castsEntityShadow(e) || e.isRemoved() || e.isSpectator() || e.isInvisible()) continue;
+            double d2 = e.getBoundingBox().distanceToSqr(cam);
+            if (d2 <= nearR2 || d2 > farR2) continue; // near ones are in the sharp player map
+            list.add(e);
+        }
+        if (list.size() > ENT_FAR_MAX) {
+            list.sort(java.util.Comparator.comparingDouble(e -> e.getBoundingBox().distanceToSqr(cam)));
+            list = list.subList(0, ENT_FAR_MAX);
+        }
+        SubmitNodeStorage storage = new SubmitNodeStorage();
+        PoseStack pose = new PoseStack();
+        java.util.Set<Integer> castingFar = new java.util.HashSet<>();
+        for (Entity e : list) {
+            EntityRenderState state = tickState(erd, e, partialTick, level);
+            if (state == null) continue;
+            stripForShadowMap(state);
+            erd.submit(state, sunCam, state.x - sunPos.x, state.y - sunPos.y, state.z - sunPos.z, pose, storage);
+            castingFar.add(e.getId());
+        }
+        entFarCasting = java.util.Set.copyOf(castingFar);
+        entFarCasters = castingFar.size();
+        if (entFarCasters == 0) {
+            entFarValid = false;
+            return;
+        }
+        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
+        if (entFarColor == null) {
+            entFarColor = device.createTexture("quasium_entity_far_shadow_color", usage, GpuFormat.RGBA8_UNORM,
+                    ENT_FAR_SIZE, ENT_FAR_SIZE, 1, 1);
+            entFarDepth = device.createTexture("quasium_entity_far_shadow_depth", usage, GpuFormat.D32_FLOAT,
+                    ENT_FAR_SIZE, ENT_FAR_SIZE, 1, 1);
+            entFarColorView = device.createTextureView(entFarColor);
+            entFarDepthView = device.createTextureView(entFarDepth);
+        }
+        encoder.clearColorAndDepthTextures(entFarColor, new Vector4f(0f, 0f, 0f, 0f), entFarDepth, 0.0);
+        GpuBufferSlice projSlice;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer pb = stack.calloc(64);
+            proj.get(pb);
+            projSlice = encoder.transientMemory().uploadGpu(pb, 256, GpuBuffer.USAGE_UNIFORM);
+        }
+        RenderSystem.backupProjectionMatrix();
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        try {
+            RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
+            modelView.set(view);
+            FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
+            try (RenderPass pass = encoder.createRenderPass(() -> "Quasium far entity shadow map", entFarColorView,
+                    Optional.empty(), entFarDepthView, OptionalDouble.empty())) {
+                RenderSystem.bindDefaultUniforms(pass);
+                frame.executeSolid(pass);
+                frame.executeTranslucent(pass);
+            } finally {
+                frame.close();
+            }
+        } finally {
+            modelView.popMatrix();
+            RenderSystem.restoreProjectionMatrix();
+        }
+        entFarView = view;
+        entFarProj = proj;
+        entFarSun = sunPos;
+        entFarValid = true;
+        entFarDraws++;
     }
 
     // --- character shadow maps (character-shadows-1) ------------------------------------------------------------------
@@ -1377,6 +1513,7 @@ public final class PlayerShadows {
                         .withUniform("BlockSolid", UniformType.UNIFORM_BUFFER)
                         .withUniform("BlockLeaves", UniformType.UNIFORM_BUFFER)
                         .withUniform("BlockSkyHi", UniformType.UNIFORM_BUFFER)
+                        .withUniform("EntityFar", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("Inset0", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("Inset1", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("Inset2", UniformType.COMBINED_IMAGE_SAMPLER)
@@ -1422,6 +1559,8 @@ public final class PlayerShadows {
             BlockShadowMap.reads = 0;
             String chars = QuasiumConfig.characterShadows ? String.format(", character maps %.1f/frame", insetDraws / (double) Math.max(1, frames)) : ", character maps off";
             insetDraws = 0;
+            chars += QuasiumConfig.entityShadows ? String.format(", far entities %d (%.0f redraws/s)", entFarCasters, entFarDraws / secs) : "";
+            entFarDraws = 0;
             line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain " + near + farS + ", %.1f casters, player map reused %d%%" + chars + ", block map %.0f reads/s, CPU %.3f ms",
                     sumCasters / (double) frames, frames > 0 ? Math.round(100.0 * reuses / frames) : 0,
                     blockReads, sumNs / 1e6 / frames);

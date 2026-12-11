@@ -12,6 +12,7 @@ uniform sampler2D TerrainDepth2; // terrain, cached at the sun step above (blend
 uniform sampler2D FarDepth;      // far cascade: coarse terrain out to the shadow distance (8 / 16 chunks)
 uniform sampler2D PlayerData;  // players: camera-relative skin-pixel centre (xyz) + packed true normal (w, 0 = none)
 uniform sampler2D PlayerDepth; // the depth those players were drawn at
+uniform sampler2D EntityFar;   // mobs, vehicles, trains 14-64 blocks away (coarse, redrawn 20/s)
 uniform sampler2D Inset0;      // character maps: a sharp sun shadow map following each nearby player
 uniform sampler2D Inset1;
 uniform sampler2D Inset2;
@@ -40,6 +41,8 @@ layout(std140) uniform ShadowUniforms
     mat4 uInsetViewProj[4]; // camera-relative world -> each character map's clip space (orthographic, reverse-Z)
     vec4 uInsetParams;      // x = character maps in use, y = 1 / map size, z = blocks -> map depth, w = normal offset (blocks)
     vec4 uBody;             // x = terrain shade on bodies
+    mat4 uEntViewProj;      // camera-relative world -> far entity map clip space
+    vec4 uEntParams;        // x = 1 / map size, y = valid, z = normal offset (blocks), w = depth bias
 };
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
@@ -280,6 +283,13 @@ float characterCoverage(vec3 p, vec3 nrm, float ndl)
     return c;
 }
 
+// far entity map: 2x2 at half-pixel offsets, like the hard player style
+float entityFarCoverage(vec3 pos)
+{
+    if (uEntParams.y < 0.5) return 0.0;
+    return terrainMapCoverage(EntityFar, uEntViewProj, pos, uEntParams.x, uEntParams.w);
+}
+
 void main()
 {
     // derivatives first (before any discard): one pixel step in clip space, and which way clip-space y runs on screen
@@ -376,6 +386,7 @@ void main()
         cov = coverage(p + nrm * uParams.z, style == 0 ? 0 : 1, 0.0);
         if (style == 0) cov = cov >= 0.5 ? 1.0 : 0.0;
     }
+    if (cov < 1.0) cov = max(cov, entityFarCoverage(p + nrm * uEntParams.z));
     // block shadows come from the terrain in the shadow map: none indoors / in caves, and faded before the map's edge
     if ((uTerrainParams.y > 0.5 || uFarParams.y > 0.5) && cov < 1.0) {
         // near map (sharp) up close, handing over to the far cascade (coarse) out to the shadow distance
