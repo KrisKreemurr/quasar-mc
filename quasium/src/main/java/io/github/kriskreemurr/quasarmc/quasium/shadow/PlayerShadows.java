@@ -440,16 +440,42 @@ public final class PlayerShadows {
         }
 
         // --- apply to the screen ----------------------------------------------------------------------------------
+        aStrength = strength; aSunX = sunX; aSunY = sunY; aSize = size; aTexel = texel;
+        aTexelsPerBlock = texelsPerBlock; aBlockOn = blockOn; aLevel = level; aFrameValid = true;
+        Matrix4f invViewProj = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
+        apply(device, encoder, cam, invViewProj, mainColor, mainDepth, w, h, dataColorView, dataDepthView);
+        appliedThisFrame = true;
+        return casters;
+    }
+
+    // values of this frame's shadow render, for applying it to other views of the same world (portals, mirrors)
+    private static float aStrength;
+    private static double aSunX, aSunY, aTexel;
+    private static int aSize, aTexelsPerBlock;
+    private static boolean aBlockOn, aFrameValid;
+    private static ClientLevel aLevel;
+    private static GpuTexture emptyColor, emptyDepth;
+    private static GpuTextureView emptyColorView, emptyDepthView;
+    private static int emptyW, emptyH;
+
+    /** Applies this frame's shadows to the image {@code mainColor} whose depth is {@code mainDepth}, seen from a camera
+     *  at {@code cam} with {@code invViewProj} (camera-relative world from clip space). */
+    private static void apply(GpuDevice device, CommandEncoder encoder, Vec3 cam, Matrix4f invViewProj,
+                              GpuTextureView mainColor, GpuTextureView mainDepth, int w, int h,
+                              GpuTextureView dataC, GpuTextureView dataD) {
+        float strength = aStrength;
+        double sunX = aSunX, sunY = aSunY, texel = aTexel;
+        int size = aSize, texelsPerBlock = aTexelsPerBlock;
+        boolean blockOn = aBlockOn;
+        ensurePipeline(device);
         // camera-relative world position -> shadow-map clip space
         Matrix4f shadowViewProj = new Matrix4f(mapProj).mul(mapView)
                 .translate((float) (cam.x - mapSunPos.x), (float) (cam.y - mapSunPos.y), (float) (cam.z - mapSunPos.z));
-        Matrix4f invViewProj = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
         float fx = (float) (cam.x - Math.floor(cam.x));
         float fy = (float) (cam.y - Math.floor(cam.y));
         float fz = (float) (cam.z - Math.floor(cam.z));
         float depthBias = 0.04f / (2f * DEPTH_RANGE); // ~0.04 blocks along the sun direction
         float normalOffset = (float) (1.5 * texel);   // 1.5 shadow-map pixels off the surface
-        ensurePipeline(device);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer vb = stack.malloc(6 * 3 * 4);
             float[][] quad = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
@@ -513,8 +539,8 @@ public final class PlayerShadows {
                 pass.setUniform("TerrainDepth", terrainTex, sampler);
                 pass.setUniform("TerrainDepth2", terrainTex2, sampler);
                 pass.setUniform("FarDepth", farTex, sampler);
-                pass.setUniform("PlayerData", dataColorView, sampler);
-                pass.setUniform("PlayerDepth", dataDepthView, sampler);
+                pass.setUniform("PlayerData", dataC, sampler);
+                pass.setUniform("PlayerDepth", dataD, sampler);
                 pass.setUniform("BlockSolid", blockSolid);
                 pass.setUniform("BlockLeaves", blockLeaves);
                 pass.setUniform("BlockSkyHi", blockSkyHi);
@@ -523,8 +549,46 @@ public final class PlayerShadows {
                 pass.draw(6, 1, 0, 0);
             }
         }
-        appliedThisFrame = true;
-        return casters;
+    }
+
+    /**
+     * Quasar Portals (reflection): this frame's sun and moon shadows on a portal or mirror view of the world you stand
+     * in, with the shadow maps already drawn around you this frame (one full-screen pass at the view's size; nothing is
+     * redrawn). Views of another world get none: its maps would have to be drawn too. Players in the view shadow the
+     * ground, but don't shadow themselves (no player data pass for views).
+     *
+     * @return whether shadows were applied
+     */
+    public static boolean applyToView(CameraRenderState view, GpuTextureView color, GpuTextureView depth, int w, int h) {
+        if (failed || !QuasiumConfig.playerShadows || !aFrameValid || !appliedThisFrame || view == null || view.pos == null
+                || color == null || depth == null || w <= 0 || h <= 0) return false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.level != aLevel || mapView == null) return false;
+        try {
+            GpuDevice device = RenderSystem.getDevice();
+            CommandEncoder encoder = device.createCommandEncoder();
+            if (emptyColor == null || emptyW < w || emptyH < h) {
+                if (emptyColorView != null) emptyColorView.close();
+                if (emptyDepthView != null) emptyDepthView.close();
+                if (emptyColor != null) emptyColor.close();
+                if (emptyDepth != null) emptyDepth.close();
+                int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
+                emptyW = Math.max(w, emptyW);
+                emptyH = Math.max(h, emptyH);
+                emptyColor = device.createTexture("quasium_view_shadow_no_data", usage, GpuFormat.RGBA32_FLOAT, emptyW, emptyH, 1, 1);
+                emptyDepth = device.createTexture("quasium_view_shadow_no_data_depth", usage, GpuFormat.D32_FLOAT, emptyW, emptyH, 1, 1);
+                emptyColorView = device.createTextureView(emptyColor);
+                emptyDepthView = device.createTextureView(emptyDepth);
+                encoder.clearColorAndDepthTextures(emptyColor, new Vector4f(0f, 0f, 0f, 0f), emptyDepth, 0.0);
+            }
+            Matrix4f inv = new Matrix4f(view.projectionMatrix).mul(view.viewRotationMatrix).invert();
+            apply(device, encoder, view.pos, inv, color, depth, w, h, emptyColorView, emptyDepthView);
+            return true;
+        } catch (Throwable t) {
+            failed = true;
+            Quasium.LOGGER.error("[Quasium] shadows on portal views failed; shadows turned off until restart", t);
+            return false;
+        }
     }
 
     /**
