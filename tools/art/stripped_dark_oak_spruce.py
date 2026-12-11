@@ -8,7 +8,8 @@ im=Image.open(src).convert('RGB'); P=sorted({im.getpixel((x,y)) for x in range(3
 ph=[random.uniform(0,6.3) for _ in range(3)]
 g=[[2.6+0.7*math.sin(2*math.pi*2*x/N+ph[0])+0.4*math.sin(2*math.pi*5*x/N+ph[1]) for y in range(N)] for x in range(N)]
 D=dict(dark_oak=dict(gap=(2.0,3.4),amp=(0.6,1.8),f=[1,2,2],dark=0.55,knots=(1,2),brk=(0,2)),
-       spruce=dict(gap=(2.2,3.0),amp=(0.2,0.7),f=[1],dark=0.5,knots=(1,1),brk=(0,1)))[kind]
+       spruce=dict(gap=(2.2,3.0),amp=(0.2,0.7),f=[1],dark=0.5,knots=(1,1),brk=(0,1)),
+       birch=dict(gap=(2.4,3.6),amp=(0.1,0.5),f=[1],dark=0.4,knots=(0,1),brk=(1,2)))[kind]
 x=random.uniform(0,3)
 while x<N:
     amp=random.uniform(*D['amp']); f=random.choice(D['f']); p=random.uniform(0,6.3); dark=random.random()<D['dark']
@@ -30,7 +31,7 @@ for _ in range(random.randint(*D['knots'])):
 if kind=='dark_oak':
     for _ in range(6):                                             # pits and short checks
         x,y=random.randrange(N),random.randrange(N); g[x][y]=0.2; g[x][(y+1)%N]=0.8
-else:
+elif kind=='spruce':
     for _ in range(2):                                             # resin streaks
         x=random.randrange(N); y=random.randrange(N); L=random.randint(7,12)
         for k in range(L): g[x][(y+k)%N]=min(g[x][(y+k)%N],1.2+1.6*abs(2*k/L-1))
