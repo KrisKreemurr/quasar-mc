@@ -7,6 +7,8 @@ BARK=sorted({spx[x,y][:3] for x in range(N) for y in range(N)},key=sum)    # dar
 WOOD=[(126,98,55),(150,116,65),(159,132,77),(175,143,85),(184,148,95),(194,157,98)]   # the user's top colours
 ph=[random.uniform(0,2*math.pi) for _ in range(3)]
 img=Image.new('RGBA',(N,N)); o=img.load()
+rb=random.Random(1)
+BRK=[dict(len=rb.uniform(6,12),gap=rb.choice([1.2,1.6]),off=rb.uniform(0,20),tones=[rb.choice([1,2,3,2,4,1]) for _ in range(6)]) for _ in range(8)]
 check_ang=[random.uniform(0,2*math.pi) for _ in range(checks)]
 for y in range(N):
     for x in range(N):
@@ -15,9 +17,17 @@ for y in range(N):
         rr=r-wob
         if rr>R:                                                      # bark: the side texture, so colours and cracks match
             # map the corner pixels onto the side texture (radial position -> column), so the bark looks like the side
-            o[x,y]=spx[x,y]                                            # the side bark itself: matches the sides at the edges
-            if rr<R+0.9: o[x,y]=BARK[0]+(255,)                         # dark inner edge of the bark
-            elif rr<R+1.9 and spx[x,y][:3]!=BARK[0]: o[x,y]=BARK[min(2,len(BARK)-1)]+(255,)
+            # bark that wraps around the log: long bands following the outline, broken into long dashes
+            t=rr-R
+            if t<0.9: o[x,y]=BARK[0]+(255,); continue                  # dark line where bark meets wood
+            band=int((t-0.9)/1.25)
+            arc=(a+math.pi)*(R+t)                                     # distance along the outline
+            L=BRK[band%len(BRK)]
+            seg=int((arc+L['off'])//L['len'])
+            gap=((arc+L['off'])%L['len'])<L['gap']
+            tone=L['tones'][seg%len(L['tones'])]
+            if gap: tone=0                                            # fissure between bark plates
+            o[x,y]=BARK[min(tone,len(BARK)-1)]+(255,)
             continue
         if rr>R-1.0:                                                  # cambium: thin light ring just inside the bark
             o[x,y]=WOOD[4]+(255,); continue
