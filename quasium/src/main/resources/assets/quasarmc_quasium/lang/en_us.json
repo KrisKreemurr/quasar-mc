@@ -36,6 +36,7 @@
   "quasarmc_quasium.options.colored_light.tooltip": "Light takes the color of its source: torches warm orange, soul torches blue, copper torches green, redstone red. On GPUs without mesh shaders it is baked into the terrain instead (still free per frame). Off = plain light (for comparing performance or weaker GPUs).",
   "quasarmc_quasium.options.page.horizons": "Horizons",
   "quasarmc_quasium.options.page.portals": "Portals",
+  "quasarmc_quasium.options.page.create": "Create",
   "key.quasarmc_quasium.f3_snapshot": "Copy F3 Snapshot",
   "quasarmc_quasium.options.needs_mesh_shaders": "Needs a GPU with mesh shaders (GeForce GTX 16 / RTX 20 series, Radeon RX 6000 or newer). This GPU draws terrain with the vanilla renderer.",
   "quasarmc_quasium.options.block_shadows": "Block Shadows",

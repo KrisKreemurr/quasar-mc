@@ -39,7 +39,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(VideoSettingsScreen.class)
 public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     @Unique private static final int PAGE_GENERAL = 0, PAGE_QUALITY = 1, PAGE_QUASIUM = 2,
-            PAGE_MESHELIUM = 3, PAGE_PORTALS = 4, PAGE_HORIZONS = 5;
+            PAGE_MESHELIUM = 3, PAGE_PORTALS = 4, PAGE_HORIZONS = 5, PAGE_CREATE = 6;
+    /** Create's own menu (settings, Ponder, support/report links), moved here from the title and pause screens. */
+    @Unique private static final String CREATE_SCREEN = "com.simibubi.create.infrastructure.gui.CreateMainMenuScreen";
+    @Unique private static Class<?> quasium$createClass;
+    @Unique private static boolean quasium$createLooked;
     @Unique private static final String MESHELIUM_SCREEN = "com.deds.meshelium.gui.MesheliumOptionsScreen";
     @Unique private static final String PORTALS_SCREEN = "qouteall.imm_ptl.core.render.quasar.PortalSettingsScreen";
     @Unique private static final String HORIZONS_PAGE = "com.seibel.distanthorizons.common.wrappers.gui.QuasarVideoPage";
@@ -108,6 +112,7 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         quasium$addModTab(PAGE_MESHELIUM, quasium$mesheliumScreen(), "quasarmc_quasium.options.page.meshelium");
         quasium$addModTab(PAGE_HORIZONS, quasium$horizonsPage(), "quasarmc_quasium.options.page.horizons");
         quasium$addModTab(PAGE_PORTALS, quasium$portalsScreen(), "quasarmc_quasium.options.page.portals");
+        quasium$addModTab(PAGE_CREATE, quasium$createScreen(), "quasarmc_quasium.options.page.create");
         quasium$layoutSidebar();
     }
 
@@ -155,6 +160,19 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 return null;
             }
         });
+    }
+
+    @Unique
+    private static Class<?> quasium$createScreen() {
+        if (!quasium$createLooked) {
+            quasium$createLooked = true;
+            try {
+                quasium$createClass = Class.forName(CREATE_SCREEN, false, VideoSettingsScreenMixin.class.getClassLoader());
+            } catch (Throwable t) {
+                quasium$createClass = null; // Create not installed
+            }
+        }
+        return quasium$createClass;
     }
 
     @Unique private static Class<?> quasium$portalsClass;
