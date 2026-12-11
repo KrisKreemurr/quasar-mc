@@ -29,6 +29,11 @@
     "VideoSettingsScreenMixin",
     "MouseHandlerSmoothMixin",
     "ParticleCullingMixin",
+    "EntityRenderStateMeshMixin",
+    "EntityRenderDispatcherMeshMixin",
+    "RenderTypeFeatureRendererRecordMixin",
+    "PreparedGroupRecordMixin",
+    "LevelRendererMobMeshMixin",
     "QuadParticleGroupCullMixin",
     "ChannelAccessor",
     "SoundOptionsNoMusicMixin"

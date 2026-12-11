@@ -23,6 +23,9 @@ public class QuasiumClient {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) ->
                         io.github.kriskreemurr.quasarmc.quasium.light.LightColorHooks.clearAll(null));
+        // mob meshes: the renderer that draws kept mob meshes (a game-bus event in 26.3)
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                io.github.kriskreemurr.quasarmc.quasium.entity.MobMeshes::register);
         // player shadows: the entity-pipeline variant that writes skin-pixel positions and normals
         modEventBus.addListener((net.neoforged.neoforge.client.pipeline.RegisterPipelineModifiersEvent e) ->
                 e.register(io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.DATA,

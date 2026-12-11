@@ -42,6 +42,8 @@ public final class QuasiumConfig {
     public static volatile boolean entityShadows = true;
     /** Particles hidden behind terrain aren't drawn (config file only: particleCulling=false turns it off). */
     public static volatile boolean particleCulling = true;
+    /** Mobs built once per game tick and drawn from a GPU copy in between (config file: mobMeshes=false turns it off). */
+    public static volatile boolean mobMeshes = true;
     /** How far block shadows reach, in chunks: 2 / 4 (near map only) or 8 / 16 (plus a coarse far cascade). */
     public static volatile int shadowDistance = 8;
     public static final int[] SHADOW_DISTANCES = {2, 4, 8, 16};
@@ -100,6 +102,7 @@ public final class QuasiumConfig {
             blockShadows = Boolean.parseBoolean(p.getProperty("blockShadows", "true"));
             entityShadows = Boolean.parseBoolean(p.getProperty("entityShadows", "true"));
             particleCulling = Boolean.parseBoolean(p.getProperty("particleCulling", "true"));
+            mobMeshes = Boolean.parseBoolean(p.getProperty("mobMeshes", "true"));
             shadowDistance = Integer.parseInt(p.getProperty("shadowDistance", "8"));
             if (java.util.Arrays.stream(SHADOW_DISTANCES).noneMatch(d -> d == shadowDistance)) shadowDistance = 8;
             smoothCamera = clamp(Integer.parseInt(p.getProperty("smoothCamera", "1")), 0, 2);
@@ -131,6 +134,7 @@ public final class QuasiumConfig {
         p.setProperty("blockShadows", Boolean.toString(blockShadows));
         p.setProperty("entityShadows", Boolean.toString(entityShadows));
         p.setProperty("particleCulling", Boolean.toString(particleCulling));
+        p.setProperty("mobMeshes", Boolean.toString(mobMeshes));
         p.setProperty("shadowDistance", Integer.toString(shadowDistance));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("smoothCamera", Integer.toString(smoothCamera));

@@ -16,6 +16,7 @@ public class QuasiumDebugEntry implements DebugScreenEntry {
         String lows = io.github.kriskreemurr.quasarmc.quasium.FrameStats.line2();
         if (!lows.isEmpty()) displayer.addLine(lows);
         displayer.addLine(EntityLod.f3Line());
+        displayer.addLine(MobMeshes.f3Line());
         displayer.addLine(io.github.kriskreemurr.quasarmc.quasium.light.RoundLight.f3Line());
         String roundSplit = io.github.kriskreemurr.quasarmc.quasium.light.RoundLight.f3Split();
         if (roundSplit != null) displayer.addLine(roundSplit);
