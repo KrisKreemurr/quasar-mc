@@ -12,6 +12,10 @@ uniform sampler2D TerrainDepth2; // terrain, cached at the sun step above (blend
 uniform sampler2D FarDepth;      // far cascade: coarse terrain out to the shadow distance (8 / 16 chunks)
 uniform sampler2D PlayerData;  // players: camera-relative skin-pixel centre (xyz) + packed true normal (w, 0 = none)
 uniform sampler2D PlayerDepth; // the depth those players were drawn at
+uniform sampler2D Inset0;      // character maps: a sharp sun shadow map following each nearby player
+uniform sampler2D Inset1;
+uniform sampler2D Inset2;
+uniform sampler2D Inset3;
 
 layout(std140) uniform ShadowUniforms
 {
@@ -33,6 +37,9 @@ layout(std140) uniform ShadowUniforms
     vec4 uFarParams;        // x = 1 / far map size, y = far map valid, z = normal offset (blocks), w = depth bias
     vec4 uShadowTint;       // rgb = share of each channel kept in full shadow (0 = plain darkening; a little blue kept at
                             // golden hour / under the moon). The pass multiplies the picture by its output.
+    mat4 uInsetViewProj[4]; // camera-relative world -> each character map's clip space (orthographic, reverse-Z)
+    vec4 uInsetParams;      // x = character maps in use, y = 1 / map size, z = blocks -> map depth, w = normal offset (blocks)
+    vec4 uBody;             // x = terrain shade on bodies
 };
 
 // block shadows: 64x64x64 blocks, 1 bit each, index x + 64 * (z + 64 * y) (see BlockShadowMap.java)
@@ -136,6 +143,25 @@ float terrainMapCoverage(sampler2D map, mat4 viewProj, vec3 pos, float texel, fl
     return hits * 0.25;
 }
 
+// bilinear-weighted PCF: the 2x2 map pixels around the point, weighted by how close it is to each, so a point moving
+// across the map fades through a pixel edge instead of stepping (bodies: they slide over the world-fixed map)
+float terrainMapCoverageSmooth(sampler2D map, mat4 viewProj, vec3 pos, float texel, float bias)
+{
+    vec4 sc = viewProj * vec4(pos, 1.0);
+    vec3 sn = sc.xyz / sc.w;
+    if (abs(sn.x) >= 1.0 || abs(sn.y) >= 1.0) return 0.0;
+    vec2 uv = 0.5 + 0.5 * sn.xy * gFlip;
+    float ref = sn.z + bias;
+    vec2 g = uv / texel - 0.5;
+    vec2 b = floor(g);
+    vec2 f = g - b;
+    float s00 = textureLod(map, (b + vec2(0.5, 0.5)) * texel, 0.0).r > ref ? 1.0 : 0.0;
+    float s10 = textureLod(map, (b + vec2(1.5, 0.5)) * texel, 0.0).r > ref ? 1.0 : 0.0;
+    float s01 = textureLod(map, (b + vec2(0.5, 1.5)) * texel, 0.0).r > ref ? 1.0 : 0.0;
+    float s11 = textureLod(map, (b + vec2(1.5, 1.5)) * texel, 0.0).r > ref ? 1.0 : 0.0;
+    return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+}
+
 // the two sun-step maps blended by where the sun is between them: shadows glide instead of snapping each step
 float terrainCoverage(vec3 pos)
 {
@@ -195,26 +221,63 @@ float coverage(vec3 pos, int mode, float r)
     return hits / n;
 }
 
-// terrain shade (near map, far cascade, distant big casters) at p with surface normal nrm, 0..1
-float worldCoverage(vec3 p, vec3 nrm)
+// terrain shade on a body: smooth filtering, and an offset off the surface that grows as the sun grazes it
+float bodyTerrainCoverage(vec3 p, vec3 nrm, float ndl)
 {
     if (!(uTerrainParams.y > 0.5 || uFarParams.y > 0.5)) return 0.0;
+    float slope = 1.0 + 2.0 * (1.0 - ndl);
     float dist = length(p.xz);
-    float nearEnd = uMap2.y;
-    float nearW = uTerrainParams.y > 0.5 ? 1.0 - smoothstep(nearEnd - 8.0, nearEnd, dist) : 0.0;
+    float nearW = uTerrainParams.y > 0.5 ? 1.0 - smoothstep(uMap2.y - 8.0, uMap2.y, dist) : 0.0;
     float tc = 0.0;
-    if (nearW > 0.0) tc += nearW * terrainCoverage(p + nrm * uTerrainParams.z);
-    float farFade = uFarParams.y > 0.5 ? 1.0 - smoothstep(uMap2.z - 16.0, uMap2.z, dist) : 0.0;
-    if (nearW < 1.0 && farFade > 0.0) {
-        tc += (1.0 - nearW) * farFade * terrainMapCoverage(FarDepth, uFarViewProj, p + nrm * uFarParams.z,
-                uFarParams.x, uFarParams.w);
+    if (nearW > 0.0) {
+        vec3 q = p + nrm * uTerrainParams.z * slope;
+        float a = terrainMapCoverageSmooth(TerrainDepth, uTerrainViewProj, q, uTerrainParams.x, uParams.y);
+        if (uTerrainParams.w > 0.0)
+            a = mix(a, terrainMapCoverageSmooth(TerrainDepth2, uTerrainViewProj2, q, uTerrainParams.x, uParams.y), uTerrainParams.w);
+        tc += nearW * a;
     }
-    if (nearW > 0.0 && farFade > 0.0) {
-        float distant = terrainMapCoverage(FarDepth, uFarViewProj, p + nrm * uFarParams.z, uFarParams.x,
-                uFarParams.w * 160.0);
-        tc = max(tc, distant * farFade);
+    float farFade = uFarParams.y > 0.5 ? 1.0 - smoothstep(uMap2.z - 16.0, uMap2.z, dist) : 0.0;
+    if (farFade > 0.0) {
+        vec3 q = p + nrm * uFarParams.z * slope;
+        if (nearW < 1.0)
+            tc += (1.0 - nearW) * farFade * terrainMapCoverageSmooth(FarDepth, uFarViewProj, q, uFarParams.x, uFarParams.w);
+        if (nearW > 0.0)
+            tc = max(tc, farFade * terrainMapCoverageSmooth(FarDepth, uFarViewProj, q, uFarParams.x, uFarParams.w * 160.0));
     }
     return tc;
+}
+
+float insetLookup(sampler2D map, mat4 viewProj, vec3 pos, float ref0)
+{
+    vec4 sc = viewProj * vec4(pos, 1.0);
+    vec3 sn = sc.xyz / sc.w;
+    if (abs(sn.x) >= 0.999 || abs(sn.y) >= 0.999) return 0.0;
+    vec2 uv = 0.5 + 0.5 * sn.xy * gFlip;
+    float ref = sn.z + ref0;
+    float t = uInsetParams.y;
+    float hits = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 o = vec2((i & 1) == 0 ? -0.5 : 0.5, (i & 2) == 0 ? -0.5 : 0.5) * t;
+        hits += textureLod(map, uv + o, 0.0).r > ref ? 1.0 : 0.0;
+    }
+    return hits * 0.25;
+}
+
+// players' shadows on a body (its own included), from the character maps that follow each player
+float characterCoverage(vec3 p, vec3 nrm, float ndl)
+{
+    int n = int(uInsetParams.x + 0.5);
+    if (n <= 0) return 0.0;
+    // normal offset and depth bias scaled by how steeply the sun meets the surface (slope-scaled bias): a face the
+    // sun only grazes needs more room before its own surface stops shadowing it
+    float tanA = clamp(sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.05), 0.0, 4.0);
+    vec3 q = p + nrm * uInsetParams.w * (1.0 + tanA);
+    float bias = (0.008 + 0.012 * tanA) * uInsetParams.z;
+    float c = insetLookup(Inset0, uInsetViewProj[0], q, bias);
+    if (n > 1) c = max(c, insetLookup(Inset1, uInsetViewProj[1], q, bias));
+    if (n > 2) c = max(c, insetLookup(Inset2, uInsetViewProj[2], q, bias));
+    if (n > 3) c = max(c, insetLookup(Inset3, uInsetViewProj[3], q, bias));
+    return c;
 }
 
 void main()
@@ -235,27 +298,13 @@ void main()
     int style = int(uScreen.z + 0.5);
     if (uMap2.w > 0.5 && pdata.w > 0.5 && abs(pdepth - d) <= max(1e-7, d * 1e-4)) { // (pass 0 has no player data)
         vec3 pn = unpackNormal(pdata.w);
-        if (dot(pn, uSun.xyz) < 0.08) discard;
-        float cov = 0.0;
-        if (uMap2.w > 1.5) {
-        if (style == 0) {
-            cov = inShadow(pdata.xyz + pn * uParams.z) ? 1.0 : 0.0;          // skin-pixel centre, on or off
-        } else if (style == 1) {
-            cov = coverage(pdata.xyz + pn * uParams.z, 1, 0.0);              // skin-pixel centre, shaded edge
-        } else {
-            vec3 raw = worldAt(px, vNdc) + pn * uParams.z;                    // true surface point, not grid-locked
-            cov = coverage(raw, style == 2 ? 0 : 2, uParams.w);
-        }
-        }
-        // shade from terrain and trees on players (Quasium players-in-shade): never from a player's own shadow map
-        if (uMap2.w > 0.5 && cov < 1.0) {
-            // 4 taps a few pixels apart: a moving body slides across the terrain map's texels, and one tap per pixel
-            // made leaf shade sparkle; the average gives a soft, steady dapple
-            vec3 t1 = normalize(cross(pn, abs(pn.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-            vec3 t2 = cross(pn, t1);
-            const float S = 0.09;
-            float tc = 0.25 * (worldCoverage(pdata.xyz + t1 * S, pn) + worldCoverage(pdata.xyz - t1 * S, pn)
-                    + worldCoverage(pdata.xyz + t2 * S, pn) + worldCoverage(pdata.xyz - t2 * S, pn));
+        float ndl = dot(pn, uSun.xyz);
+        if (ndl < 0.08) discard; // turned away from the sun: the model's own shading darkens it
+        // players' shadows (own and each other's) from the character maps: locked to each body, so they hold still
+        float cov = characterCoverage(pdata.xyz, pn, ndl);
+        // shade from terrain and trees, smoothly filtered: a moving body glides through leaf shade
+        if (uBody.x > 0.5 && cov < 1.0) {
+            float tc = bodyTerrainCoverage(pdata.xyz, pn, ndl);
             if (tc > 0.0) cov = max(cov, tc * skyShadowFactor(pdata.xyz + pn * 0.5));
         }
         if (cov <= 0.0) discard;

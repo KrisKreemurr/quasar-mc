@@ -183,6 +183,7 @@ public final class PlayerShadows {
     public static void beginFrame(CameraRenderState camera) {
         frameCamera = camera;
         doneThisFrame = false;
+        insetCount = 0;
         if (!hookLooked) {
             hookLooked = true;
             try {
@@ -208,7 +209,8 @@ public final class PlayerShadows {
     public static void endOfWorld(CameraRenderState camera) {
         if (doneThisFrame) {
             // players-in-shade: the world got its shadows before entities; players get the terrain's shade now
-            if (!QuasiumConfig.selfShadows && QuasiumConfig.playersInShade) playersInShade(camera);
+            if (!QuasiumConfig.selfShadows && (QuasiumConfig.playersInShade || QuasiumConfig.characterShadows))
+                playersInShade(camera);
             return;
         }
         doneThisFrame = true;
@@ -279,6 +281,7 @@ public final class PlayerShadows {
         }
         double angle = Math.floor(time / 24000.0 * Math.PI * 2.0 / step) * step;
         double sunX = Math.cos(angle), sunY = Math.sin(angle);
+        aSunX = sunX; aSunY = sunY; // (the character maps are drawn before the apply below)
 
         RenderTarget mainTarget = mc.gameRenderer.mainRenderTarget();
         GpuTextureView mainColor = mainTarget.getColorTextureView(), mainDepth = mainTarget.getDepthTextureView();
@@ -439,7 +442,14 @@ public final class PlayerShadows {
         // --- player data (skin-pixel positions and true normals) from the main camera -----------------------------
         try {
             if (withPlayerData) {
-                drawPlayerData(mc, erd, level, main, cam, partialTick, w, h, device, encoder);
+                setFiguraMainPose(true);
+                try {
+                    drawPlayerData(mc, erd, level, main, cam, partialTick, w, h, device, encoder);
+                    drawInsets(mc, erd, level, main, cam, partialTick, device, encoder);
+                } finally {
+                    setFiguraMainPose(false);
+                    setFiguraExtraPass(true); // the rest of render() runs as the shadow pass
+                }
                 dataCleared = false;
             } else {
                 // the apply pass still binds the data images: keep them empty (cleared once, not every frame)
@@ -473,7 +483,8 @@ public final class PlayerShadows {
      * skin-pixel data and shades only those pixels, from the terrain maps (never the player map).
      */
     private static void playersInShade(CameraRenderState main) {
-        if (failed || !appliedThisFrame || !aBlockOn || main == null || main.pos == null) return;
+        if (failed || !appliedThisFrame || main == null || main.pos == null) return;
+        if (!aBlockOn && !QuasiumConfig.characterShadows) return;
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null || mc.level != aLevel) return;
@@ -484,12 +495,15 @@ public final class PlayerShadows {
             GpuDevice device = RenderSystem.getDevice();
             CommandEncoder encoder = device.createCommandEncoder();
             float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-            // NOT Figura's extra pass: its cache runs at the shadow rate (60/s) and lags the pose on screen, so the data
-            // pixels missed the visible body every other frame and the shade flickered. The main cache is this frame's pose.
+            // Figura: the main view's own build (the pose on screen; its shadow-pass build runs at the shadow rate and
+            // lagged the body, which made the shade flicker), and no script events (jiggle physics step once a frame)
+            setFiguraMainPose(true);
             try {
                 // (the world pass ignores the player data, so it needn't be cleared again for it)
                 drawPlayerData(mc, mc.getEntityRenderDispatcher(), mc.level, main, main.pos, partialTick, w, h, device, encoder);
+                drawInsets(mc, mc.getEntityRenderDispatcher(), mc.level, main, main.pos, partialTick, device, encoder);
             } finally {
+                setFiguraMainPose(false);
                 buffers.endFrame();
             }
             Matrix4f inv = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
@@ -538,7 +552,7 @@ public final class PlayerShadows {
             float[][] quad = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
             for (float[] v : quad) vb.putFloat(v[0]).putFloat(v[1]).putFloat(0f);
             vb.flip();
-            ByteBuffer ub = stack.calloc(512);
+            ByteBuffer ub = stack.calloc(768);
             invViewProj.get(0, ub);
             shadowViewProj.get(64, ub);
             ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
@@ -564,6 +578,16 @@ public final class PlayerShadows {
                     .putFloat(440, farUse ? 1.5f * far.coverage / FAR_SIZE : 0f)
                     .putFloat(444, farUse ? 0.15f / (2f * far.depthRange) : 0f);
             ub.putFloat(448, tintR).putFloat(452, tintG).putFloat(456, tintB).putFloat(460, 0f);
+            // character maps (only for the body pass; the world pass and portal views use none)
+            int insets = applyMode > 0.5f ? insetCount : 0;
+            for (int i = 0; i < insets; i++) {
+                Vec3 o = insetSun[i];
+                new Matrix4f(insetProj).mul(insetView).translate((float) (cam.x - o.x), (float) (cam.y - o.y),
+                        (float) (cam.z - o.z)).get(464 + 64 * i, ub);
+            }
+            ub.putFloat(720, insets).putFloat(724, 1f / INSET_SIZE).putFloat(728, 1f / (INSET_NEAR + INSET_FAR))
+                    .putFloat(732, 1.5f * INSET_SPAN / INSET_SIZE);
+            ub.putFloat(736, QuasiumConfig.playersInShade ? 1f : 0f);
             // cached terrain map: camera-relative world -> its clip space; x = 1 / size, y = valid
             boolean terrainOn = blockOn && terrainValid;
             float blend = terrainOn ? terrainBlend : 0f;
@@ -603,6 +627,9 @@ public final class PlayerShadows {
                 pass.setUniform("BlockLeaves", blockLeaves);
                 pass.setUniform("BlockSkyHi", blockSkyHi);
                 pass.setUniform("ShadowUniforms", uniforms);
+                for (int i = 0; i < INSET_MAX; i++) {
+                    pass.setUniform("Inset" + i, i < insetCount && insetDepthView[i] != null ? insetDepthView[i] : depthView, sampler);
+                }
                 pass.setVertexBuffer(0, vertices);
                 pass.draw(6, 1, 0, 0);
             }
@@ -647,6 +674,122 @@ public final class PlayerShadows {
             Quasium.LOGGER.error("[Quasium] shadows on portal views failed; shadows turned off until restart", t);
             return false;
         }
+    }
+
+    // --- character shadow maps (character-shadows-1) ------------------------------------------------------------------
+    // How games shade characters ("inset" / per-object shadow maps): each nearby player gets a small, sharp shadow map
+    // that FOLLOWS that player instead of the world grid. The body then reads the same map pixels while walking, so its
+    // shadow on itself no longer crawls as the body slides across a world-fixed grid (that crawl is why self-shadows
+    // were switched off). The map is a view from the sun, so it holds the player's whole shadow volume: a body any
+    // distance down that shadow (another player standing in it) is shaded by it too. Only body pixels read these maps;
+    // shadows on the ground stay on the world-snapped player map.
+    private static final int INSET_SIZE = 512, INSET_MAX = 4;
+    private static final float INSET_SPAN = 4.5f;   // blocks across (a tall Figura avatar and its arms)
+    private static final float INSET_NEAR = 4f;     // blocks of caster towards the sun from the player's middle
+    private static final float INSET_FAR = 64f;     // how far behind the player its shadow can still land on a body
+    private static final double INSET_SUN = 8.0;    // sun camera distance from the player's middle
+    private static final double INSET_RADIUS = 16.0;
+    private static final GpuTexture[] insetColor = new GpuTexture[INSET_MAX], insetDepth = new GpuTexture[INSET_MAX];
+    private static final GpuTextureView[] insetColorView = new GpuTextureView[INSET_MAX];
+    private static final GpuTextureView[] insetDepthView = new GpuTextureView[INSET_MAX];
+    private static final Vec3[] insetSun = new Vec3[INSET_MAX];
+    private static Matrix4f insetView, insetProj;
+    private static int insetCount;
+    private static long insetDraws;
+
+    private static void drawInsets(Minecraft mc, EntityRenderDispatcher erd, ClientLevel level, CameraRenderState main,
+                                   Vec3 cam, float partialTick, GpuDevice device, CommandEncoder encoder) {
+        insetCount = 0;
+        if (!QuasiumConfig.characterShadows) return;
+        List<net.minecraft.world.entity.player.Player> near = new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.player.Player p : level.players()) {
+            if (p.isRemoved() || p.isSpectator() || p.isInvisible()) continue;
+            if (p.distanceToSqr(cam) > INSET_RADIUS * INSET_RADIUS) continue;
+            near.add(p);
+        }
+        if (near.isEmpty()) return;
+        near.sort(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(cam)));
+        double sunX = aSunX, sunY = aSunY;
+        Matrix4f view = new Matrix4f().lookAlong((float) -sunX, (float) -sunY, 0f, 0f, 0f, 1f);
+        float half = INSET_SPAN * 0.5f;
+        Matrix4f proj = new Matrix4f().setOrtho(-half, half, -half, half,
+                (float) INSET_SUN + INSET_FAR, (float) INSET_SUN - INSET_NEAR, true);
+        GpuBufferSlice projSlice;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer pb = stack.calloc(64);
+            proj.get(pb);
+            projSlice = encoder.transientMemory().uploadGpu(pb, 256, GpuBuffer.USAGE_UNIFORM);
+        }
+        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST;
+        RenderSystem.backupProjectionMatrix();
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        try {
+            RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
+            modelView.set(view);
+            PoseStack pose = new PoseStack();
+            for (net.minecraft.world.entity.player.Player p : near) {
+                if (insetCount >= INSET_MAX) break;
+                // extracted as the main view extracts it (the same parts the body pass sees)
+                EntityRenderState state = erd.extractEntity(p, partialTick);
+                if (state == null) continue;
+                stripForShadowMap(state);
+                // centred on the player's drawn position, never snapped: the map moves with the body
+                Vec3 mid = new Vec3(state.x, state.y + p.getBbHeight() * 0.5, state.z);
+                Vec3 sunPos = mid.add(sunX * INSET_SUN, sunY * INSET_SUN, 0.0);
+                CameraRenderState sunCam = sunCamera(main, sunPos, view, proj);
+                SubmitNodeStorage storage = new SubmitNodeStorage();
+                erd.submit(state, sunCam, state.x - sunPos.x, state.y - sunPos.y, state.z - sunPos.z, pose, storage);
+                int i = insetCount;
+                if (insetColor[i] == null) {
+                    insetColor[i] = device.createTexture("quasium_character_shadow_color_" + i, usage, GpuFormat.RGBA8_UNORM,
+                            INSET_SIZE, INSET_SIZE, 1, 1);
+                    insetDepth[i] = device.createTexture("quasium_character_shadow_depth_" + i, usage, GpuFormat.D32_FLOAT,
+                            INSET_SIZE, INSET_SIZE, 1, 1);
+                    insetColorView[i] = device.createTextureView(insetColor[i]);
+                    insetDepthView[i] = device.createTextureView(insetDepth[i]);
+                }
+                encoder.clearColorAndDepthTextures(insetColor[i], new Vector4f(0f, 0f, 0f, 0f), insetDepth[i], 0.0);
+                FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
+                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium character shadow map", insetColorView[i],
+                        Optional.empty(), insetDepthView[i], OptionalDouble.empty())) {
+                    RenderSystem.bindDefaultUniforms(pass);
+                    frame.executeSolid(pass);
+                    frame.executeTranslucent(pass);
+                } finally {
+                    frame.close();
+                }
+                insetSun[i] = sunPos;
+                insetCount++;
+                insetDraws++;
+            }
+        } finally {
+            modelView.popMatrix();
+            RenderSystem.restoreProjectionMatrix();
+        }
+        insetView = view;
+        insetProj = proj;
+    }
+
+    private static CameraRenderState sunCamera(CameraRenderState main, Vec3 sunPos, Matrix4f view, Matrix4f proj) {
+        CameraRenderState sunCam = new CameraRenderState();
+        sunCam.pos = sunPos;
+        sunCam.blockPos = BlockPos.containing(sunPos);
+        sunCam.initialized = true;
+        sunCam.xRot = main.xRot;
+        sunCam.yRot = main.yRot;
+        sunCam.orientation = main.orientation;
+        sunCam.fogType = main.fogType;
+        sunCam.fogData = main.fogData;
+        sunCam.depthFar = main.depthFar;
+        sunCam.hudFov = main.hudFov;
+        sunCam.isFirstPerson = false;
+        sunCam.viewRotationMatrix = view;
+        sunCam.projectionMatrix = proj;
+        Frustum frustum = new Frustum(view, proj);
+        frustum.prepare(sunPos.x, sunPos.y, sunPos.z);
+        sunCam.cullFrustum = frustum;
+        return sunCam;
     }
 
     /**
@@ -1067,15 +1210,31 @@ public final class PlayerShadows {
 
     // Quasar Figura: while set, avatars are drawn in this frame's pose without running their render scripts again
     // (jiggle physics step per render event and became stiff when the shadow passes drew the avatar 3x a frame)
-    private static Field figuraExtraPass;
+    private static Field figuraExtraPass, figuraMainPose;
     private static boolean figuraLooked;
+
+    /** extra pass drawn from the main view's own build (the pose on screen): character-shadow passes */
+    private static void setFiguraMainPose(boolean on) {
+        setFiguraExtraPass(on);
+        if (figuraMainPose == null) return;
+        try {
+            figuraMainPose.setBoolean(null, on);
+        } catch (Throwable ignored) {
+        }
+    }
 
     private static void setFiguraExtraPass(boolean on) {
         if (!figuraLooked) {
             figuraLooked = true;
             try {
-                figuraExtraPass = Class.forName("org.figuramc.figura.quasar.QuasarRenderPasses", true,
-                        PlayerShadows.class.getClassLoader()).getField("extraPass");
+                Class<?> c = Class.forName("org.figuramc.figura.quasar.QuasarRenderPasses", true,
+                        PlayerShadows.class.getClassLoader());
+                figuraExtraPass = c.getField("extraPass");
+                try {
+                    figuraMainPose = c.getField("mainPose");
+                } catch (Throwable ignored) {
+                    figuraMainPose = null; // older Quasar Figura: falls back to the shadow pass's build
+                }
             } catch (Throwable ignored) {
                 figuraExtraPass = null; // no (or older) Quasar Figura
             }
@@ -1218,6 +1377,10 @@ public final class PlayerShadows {
                         .withUniform("BlockSolid", UniformType.UNIFORM_BUFFER)
                         .withUniform("BlockLeaves", UniformType.UNIFORM_BUFFER)
                         .withUniform("BlockSkyHi", UniformType.UNIFORM_BUFFER)
+                        .withUniform("Inset0", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("Inset1", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("Inset2", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("Inset3", UniformType.COMBINED_IMAGE_SAMPLER)
                         .build())
                 .withCull(false)
                 .withPolygonMode(PolygonMode.FILL)
@@ -1257,7 +1420,9 @@ public final class PlayerShadows {
             mapReuses = 0;
             double blockReads = BlockShadowMap.reads / secs;
             BlockShadowMap.reads = 0;
-            line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain " + near + farS + ", %.1f casters, player map reused %d%%, block map %.0f reads/s, CPU %.3f ms",
+            String chars = QuasiumConfig.characterShadows ? String.format(", character maps %.1f/frame", insetDraws / (double) Math.max(1, frames)) : ", character maps off";
+            insetDraws = 0;
+            line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain " + near + farS + ", %.1f casters, player map reused %d%%" + chars + ", block map %.0f reads/s, CPU %.3f ms",
                     sumCasters / (double) frames, frames > 0 ? Math.round(100.0 * reuses / frames) : 0,
                     blockReads, sumNs / 1e6 / frames);
         }
