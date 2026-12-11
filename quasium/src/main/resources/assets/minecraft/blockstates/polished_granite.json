@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/polished_granite",
+        "weight": 3
+      },
+      {
+        "model": "minecraft:block/polished_granite2",
+        "weight": 3
+      },
+      {
+        "model": "minecraft:block/polished_granite3",
+        "weight": 1
+      },
+      {
+        "model": "minecraft:block/polished_granite4",
+        "weight": 1
+      }
+    ]
+  }
+}
