@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/polished_andesite",
+        "weight": 3
+      },
+      {
+        "model": "minecraft:block/polished_andesite2",
+        "weight": 3
+      },
+      {
+        "model": "minecraft:block/polished_andesite3",
+        "weight": 1
+      },
+      {
+        "model": "minecraft:block/polished_andesite4",
+        "weight": 1
+      }
+    ]
+  }
+}
