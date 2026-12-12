@@ -1,10 +1,9 @@
 package io.github.kriskreemurr.quasarmc.quasium;
 
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
+import com.mojang.blaze3d.vertex.SectionBufferBuilder;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -54,25 +53,28 @@ public final class FaceBuckets {
 
     /**
      * Regroups the quads of a freshly built mesh by facing, in place.
-     * Returns null (and leaves the mesh untouched) if the mesh isn't plain float-position quads.
+     * <p>
+     * 26.4 terrain layout ({@code SectionBufferBuilder}): one record per face ({@code layer.vertexBufferFaceSize()} bytes:
+     * packed block offset, tint, brightness, light, baked-quad index), then a table of the distinct baked quads (4 corners
+     * of float position + UV + colour). Every face record stands alone, so faces can be reordered freely; the table stays.
+     * Returns null (and leaves the mesh untouched) if the mesh doesn't look like that.
      */
-    public static FaceBuckets sortInPlace(MeshData mesh) {
+    public static FaceBuckets sortInPlace(MeshData mesh, ChunkSectionLayer layer) {
         MeshData.DrawState state = mesh.drawState();
         if (state.primitiveTopology() != PrimitiveTopology.QUADS) return null;
-        VertexFormat format = state.format();
-        VertexFormatElement pos = format.getElement("Position");
-        if (pos == null || pos.format() != GpuFormat.RGB32_FLOAT) return null;
         int vertexCount = state.vertexCount();
         if (vertexCount <= 0 || vertexCount % 4 != 0) return null;
         int quads = vertexCount / 4;
         if (state.indexCount() != quads * 6) return null;
 
-        int stride = format.getVertexSize();
-        int quadBytes = stride * 4;
-        int posOff = pos.offset();
+        int faceBytes = layer.vertexBufferFaceSize();
+        int bakedBytes = layer.vertexBufferBakedFaceSize();
+        int cornerBytes = bakedBytes / 4;
         ByteBuffer vb = mesh.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());
         int base = vb.position();
-        if (vb.remaining() < quads * quadBytes) return null;
+        int tableBase = base + quads * faceBytes;
+        if (vb.limit() < tableBase) return null;
+        int tableQuads = (vb.limit() - tableBase) / bakedBytes;
 
         FaceBuckets out = new FaceBuckets(quads);
         for (int b = 0; b < COUNT; b++) out.plane[b] = (b % 2 == 0) ? Float.POSITIVE_INFINITY : Float.NEGATIVE_INFINITY;
@@ -81,12 +83,19 @@ public final class FaceBuckets {
         float[] p = new float[12];
 
         for (int q = 0; q < quads; q++) {
-            int qb = base + q * quadBytes;
+            int fb = base + q * faceBytes;
+            int packed = vb.getInt(fb);
+            float ox = SectionBufferBuilder.unpackPositionChannel(packed);
+            float oy = SectionBufferBuilder.unpackPositionChannel(packed >>> 8);
+            float oz = SectionBufferBuilder.unpackPositionChannel(packed >>> 16);
+            int quadIndex = vb.getInt(fb + 20);
+            if (quadIndex < 0 || quadIndex >= tableQuads) return null; // not the layout we know
+            int tb = tableBase + quadIndex * bakedBytes;
             for (int v = 0; v < 4; v++) {
-                int o = qb + v * stride + posOff;
-                p[v * 3] = vb.getFloat(o);
-                p[v * 3 + 1] = vb.getFloat(o + 4);
-                p[v * 3 + 2] = vb.getFloat(o + 8);
+                int o = tb + v * cornerBytes;
+                p[v * 3] = ox + vb.getFloat(o);
+                p[v * 3 + 1] = oy + vb.getFloat(o + 4);
+                p[v * 3 + 2] = oz + vb.getFloat(o + 8);
             }
             int b = classify(p);
             bucketOf[q] = (byte) b;
@@ -109,13 +118,13 @@ public final class FaceBuckets {
         boolean sorted = true;
         for (int q = 1; q < quads && sorted; q++) if (bucketOf[q] < bucketOf[q - 1]) sorted = false;
         if (!sorted) {
-            byte[] src = new byte[quads * quadBytes];
+            byte[] src = new byte[quads * faceBytes];
             vb.get(base, src);
             byte[] dst = new byte[src.length];
             int[] cursor = out.start.clone();
             for (int q = 0; q < quads; q++) {
                 int to = cursor[bucketOf[q]]++;
-                System.arraycopy(src, q * quadBytes, dst, to * quadBytes, quadBytes);
+                System.arraycopy(src, q * faceBytes, dst, to * faceBytes, faceBytes);
             }
             vb.put(base, dst);
         }

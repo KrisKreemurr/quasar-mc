@@ -1,9 +1,8 @@
 package io.github.kriskreemurr.quasarmc.quasium.light;
 
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
+import com.mojang.blaze3d.vertex.SectionBufferBuilder;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import io.github.kriskreemurr.quasarmc.quasium.Quasium;
 import io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig;
 import net.minecraft.client.Minecraft;
@@ -116,44 +115,66 @@ public final class VanillaColorLight {
     }
 
     /**
-     * Bakes light colors into one built layer of a section (worker thread, before upload). Vertex positions are
-     * section-relative; light is read from the vertex itself (round light already applied).
+     * Bakes light colors into one built layer of a section (worker thread, before upload). Light is read from the faces
+     * themselves (round light already applied).
+     * <p>
+     * 26.4 terrain stores one tint per face (not per vertex), so each face gets the average of its four corners' colour.
+     * Face record: int packed block offset @0, tint R,G,B @5..7, per-corner light RG8 (block, sky) as a long @12,
+     * baked-quad index @20; the baked-quad table (float corner positions) follows the faces.
      */
-    public static void bake(SectionPos section, MeshData mesh) {
+    public static void bake(SectionPos section, MeshData mesh, ChunkSectionLayer layer) {
         if (mesh == null || ColorBridge.isForeignBuild()) return;
         try {
             MeshData.DrawState state = mesh.drawState();
-            VertexFormat format = state.format();
-            VertexFormatElement pos = format.getElement("Position");
-            VertexFormatElement col = format.getElement("Color");
-            VertexFormatElement uv2 = format.getElement("UV2");
-            if (pos == null || col == null || uv2 == null || pos.format() != GpuFormat.RGB32_FLOAT
-                    || col.format() != GpuFormat.RGBA8_UNORM) return;
-            int stride = format.getVertexSize();
-            int n = state.vertexCount();
+            int quads = state.vertexCount() / 4;
+            if (quads <= 0) return;
+            int faceBytes = layer.vertexBufferFaceSize();
+            int bakedBytes = layer.vertexBufferBakedFaceSize();
+            int cornerBytes = bakedBytes / 4;
             ByteBuffer vb = mesh.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());
             int base = vb.position();
-            if (vb.remaining() < n * stride) return;
+            int tableBase = base + quads * faceBytes;
+            if (vb.limit() < tableBase) return;
+            int tableQuads = (vb.limit() - tableBase) / bakedBytes;
             int ox = section.minBlockX(), oy = section.minBlockY(), oz = section.minBlockZ();
             float dayNow = day;
-            for (int v = 0; v < n; v++) {
-                int at = base + v * stride;
-                int light = vb.getInt(at + uv2.offset()); // block in the low 16 bits, sky in the high (level * 16)
-                float block = (light & 0xFFFF) / 16f;
-                if (block < 0.5f) continue;
-                float sky = ((light >>> 16) & 0xFFFF) / 16f;
-                float blockB = brightness(block), skyB = brightness(sky * dayNow);
-                if (blockB <= skyB + 0.02f) continue;
-                float px = vb.getFloat(at + pos.offset()) + ox;
-                float py = vb.getFloat(at + pos.offset() + 4) + oy;
-                float pz = vb.getFloat(at + pos.offset() + 8) + oz;
-                int rgb = colorAt(px, py, pz);
-                if (rgb < 0) continue;
-                float strength = (blockB - skyB) / blockB * 0.85f; // vanilla already warms block light (see EntityTint)
-                int c = at + col.offset();
-                scale(vb, c, ((rgb >> 16) & 0xFF) / 255f, strength);
-                scale(vb, c + 1, ((rgb >> 8) & 0xFF) / 255f, strength);
-                scale(vb, c + 2, (rgb & 0xFF) / 255f, strength);
+            for (int q = 0; q < quads; q++) {
+                int fb = base + q * faceBytes;
+                long lights = vb.getLong(fb + 12);
+                int packed = vb.getInt(fb);
+                int quadIndex = vb.getInt(fb + 20);
+                if (quadIndex < 0 || quadIndex >= tableQuads) return; // unknown layout: leave the rest alone
+                float fx = SectionBufferBuilder.unpackPositionChannel(packed) + ox;
+                float fy = SectionBufferBuilder.unpackPositionChannel(packed >>> 8) + oy;
+                float fz = SectionBufferBuilder.unpackPositionChannel(packed >>> 16) + oz;
+                int tb = tableBase + quadIndex * bakedBytes;
+                float sr = 0, sg = 0, sb = 0;
+                int lit = 0;
+                for (int v = 0; v < 4; v++) {
+                    int lv = (int) (lights >>> (16 * v)) & 0xFFFF;
+                    float block = (lv & 0xFF) / 16f;
+                    float sky = ((lv >>> 8) & 0xFF) / 16f;
+                    float sumR = 1, sumG = 1, sumB = 1;
+                    if (block >= 0.5f) {
+                        float blockB = brightness(block), skyB = brightness(sky * dayNow);
+                        if (blockB > skyB + 0.02f) {
+                            int o = tb + v * cornerBytes;
+                            int rgb = colorAt(fx + vb.getFloat(o), fy + vb.getFloat(o + 4), fz + vb.getFloat(o + 8));
+                            if (rgb >= 0) {
+                                float strength = (blockB - skyB) / blockB * 0.85f; // vanilla already warms block light (see EntityTint)
+                                sumR = 1f + (((rgb >> 16) & 0xFF) / 255f - 1f) * strength;
+                                sumG = 1f + (((rgb >> 8) & 0xFF) / 255f - 1f) * strength;
+                                sumB = 1f + ((rgb & 0xFF) / 255f - 1f) * strength;
+                                lit++;
+                            }
+                        }
+                    }
+                    sr += sumR; sg += sumG; sb += sumB;
+                }
+                if (lit == 0) continue;
+                scale(vb, fb + 5, sr / 4f);
+                scale(vb, fb + 6, sg / 4f);
+                scale(vb, fb + 7, sb / 4f);
             }
         } catch (Throwable t) {
             if (!warned) {
@@ -163,10 +184,9 @@ public final class VanillaColorLight {
         }
     }
 
-    private static void scale(ByteBuffer vb, int at, float channel, float strength) {
+    private static void scale(ByteBuffer vb, int at, float f) {
         int b = vb.get(at) & 0xFF;
-        float f = 1f + (channel - 1f) * strength;
-        vb.put(at, (byte) Math.round(b * f));
+        vb.put(at, (byte) Math.min(255, Math.round(b * f)));
     }
 
     /**

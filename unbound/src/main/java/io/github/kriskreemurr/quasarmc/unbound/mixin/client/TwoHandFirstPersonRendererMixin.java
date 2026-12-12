@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class TwoHandFirstPersonRendererMixin {
     @Shadow
-    private void renderMapHand(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, HumanoidArm arm,
+    private void submitMapHand(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, HumanoidArm arm,
             PlayerRenderState playerState) {}
 
     @Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
@@ -40,8 +40,8 @@ public abstract class TwoHandFirstPersonRendererMixin {
             ps.pushPose();
             ps.rotateDegrees(Axis.XP, TwoHandedClient.fpHandsTilt());
             ps.rotateDegrees(Axis.YP, 90f);
-            this.renderMapHand(ps, out, light, HumanoidArm.RIGHT, playerState);
-            this.renderMapHand(ps, out, light, HumanoidArm.LEFT, playerState);
+            this.submitMapHand(ps, out, light, HumanoidArm.RIGHT, playerState);
+            this.submitMapHand(ps, out, light, HumanoidArm.LEFT, playerState);
             ps.popPose();
         }
         TwoHandedClient.firstPersonBlock(ps, out, light, state.mainHandRenderState);

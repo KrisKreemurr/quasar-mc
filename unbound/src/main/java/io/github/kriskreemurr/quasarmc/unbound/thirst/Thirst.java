@@ -220,17 +220,17 @@ public final class Thirst {
 
     private static void registerCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("quasarthirst")
-                .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
-                .then(Commands.argument("points", IntegerArgumentType.integer(0, MAX))
+                .requires(net.minecraft.commands.Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                .then(Commands.argument("points", net.minecraft.commands.arguments.IntegerArgument.integer(0, MAX))
                         .executes(ctx -> {
                             ServerPlayer p = ctx.getSource().getPlayerOrException();
-                            int v = IntegerArgumentType.getInteger(ctx, "points");
+                            int v = net.minecraft.commands.arguments.IntegerArgument.getInteger(ctx, "points");
                             set(p, v);
                             ctx.getSource().sendSuccess(() -> Component.literal("Thirst set to " + v + "/" + MAX), true);
                             return 1;
                         })
                         .then(Commands.argument("targets", EntityArgument.players()).executes(ctx -> {
-                            int v = IntegerArgumentType.getInteger(ctx, "points");
+                            int v = net.minecraft.commands.arguments.IntegerArgument.getInteger(ctx, "points");
                             var targets = EntityArgument.getPlayers(ctx, "targets");
                             for (ServerPlayer p : targets) set(p, v);
                             ctx.getSource().sendSuccess(() -> Component.literal(

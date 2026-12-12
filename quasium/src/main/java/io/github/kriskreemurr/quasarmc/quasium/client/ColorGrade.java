@@ -4,7 +4,8 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.kriskreemurr.quasarmc.quasium.Quasium;
 import io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -22,7 +23,7 @@ public final class ColorGrade {
     public static final Identifier TEXTURE_ID = Identifier.fromNamespaceAndPath(Quasium.MODID, "textures/effect/grade.png");
 
     private static NativeImage image;
-    private static DynamicTexture texture;
+    private static TextureResources texture;
 
     private ColorGrade() {}
 
@@ -33,13 +34,15 @@ public final class ColorGrade {
         if (texture != null) return;
         try {
             image = new NativeImage(1, 1, false);
-            texture = new DynamicTexture(() -> "Quasium colour grade", image);
+            setPixel();
+            // 26.4: no DynamicTexture; an uploaded texture is handed to the manager through an external provider
+            texture = TextureResources.from2dImage(() -> "Quasium colour grade", image);
             var textures = Minecraft.getInstance().getTextureManager();
-            textures.register(TEXTURE_ID, texture);
-            textures.register(SHORT_ID, texture);
-            update();
+            textures.registerProvider(TEXTURE_ID, new ExternalTextureProvider(texture));
+            textures.registerProvider(SHORT_ID, new ExternalTextureProvider(texture));
         } catch (Throwable t) {
-            if (texture == null && image != null) image.close(); // the texture owns it once created
+            if (texture != null) texture.close();
+            if (image != null) image.close();
             image = null;
             texture = null;
             if (++attempts < 20) {
@@ -53,11 +56,15 @@ public final class ColorGrade {
     /** Writes the current settings into the parameter texture. Call on the render thread after a setting changes. */
     public static void update() {
         if (image == null || texture == null) return;
+        setPixel();
+        image.writeToGpuTexture(com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder(), texture.texture());
+    }
+
+    private static void setPixel() {
         int r = encode((QuasiumConfig.saturation - 100) / 100.0);
         int g = encode((QuasiumConfig.contrast - 100) / 50.0);
         int b = encode((QuasiumConfig.whiteness - 50) / 50.0);
         image.setPixel(0, 0, 0xFF000000 | (r << 16) | (g << 8) | b);
-        texture.upload();
     }
 
     /** -1..1 → 1..255 with 128 exactly neutral. */

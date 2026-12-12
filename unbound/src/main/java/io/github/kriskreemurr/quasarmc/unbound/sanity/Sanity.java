@@ -169,17 +169,17 @@ public final class Sanity {
 
     private static void registerCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("quasarsanity")
-                .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
-                .then(Commands.argument("percent", IntegerArgumentType.integer(0, 100))
+                .requires(net.minecraft.commands.Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                .then(Commands.argument("percent", net.minecraft.commands.arguments.IntegerArgument.integer(0, 100))
                         .executes(ctx -> {
                             ServerPlayer p = ctx.getSource().getPlayerOrException();
-                            int pct = IntegerArgumentType.getInteger(ctx, "percent");
+                            int pct = net.minecraft.commands.arguments.IntegerArgument.getInteger(ctx, "percent");
                             set(p, pct);
                             ctx.getSource().sendSuccess(() -> Component.literal("Sanity set to " + pct + "%"), true);
                             return 1;
                         })
                         .then(Commands.argument("targets", EntityArgument.players()).executes(ctx -> {
-                            int pct = IntegerArgumentType.getInteger(ctx, "percent");
+                            int pct = net.minecraft.commands.arguments.IntegerArgument.getInteger(ctx, "percent");
                             var targets = EntityArgument.getPlayers(ctx, "targets");
                             for (ServerPlayer p : targets) set(p, pct);
                             ctx.getSource().sendSuccess(() -> Component.literal(

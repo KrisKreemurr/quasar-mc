@@ -1,6 +1,10 @@
 package io.github.kriskreemurr.quasarmc.unbound.offgrid.client;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.QuadInstance;
+import com.mojang.blaze3d.vertex.SectionBufferBuilder;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.Direction;
+import org.joml.Vector3f;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGrid;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridChunkData;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridPiece;
@@ -156,18 +160,20 @@ final class OffGridMesher {
             }
             extend(lz, nlz, other, us);
             extend(lz, nlz, other, vs);
-            VertexConsumer buf = ctx.getOrCreateChunkBuffer(quad.materialInfo().layer());
             Vector3fc n = quad.direction().getUnitVec3f();
             float nx = n.x() * fux + n.z() * fvx, nz = n.x() * fuz + n.z() * fvz;
+            float[] wx = new float[4], wy = new float[4], wz = new float[4];
+            long[] uvs = new long[4];
             for (int v = 0; v < 4; v++) {
                 Vector3fc pos = quad.position(v);
                 float lx = pos.x() - 0.5f;
-                float wx = cx + lx * fux + nlz[v] * fvx, wz = cz + lx * fuz + nlz[v] * fvz;
-                int light = lightAt(ctx.getRegion(), origin.getX() + wx, cell.getY(), origin.getZ() + wz);
-                buf.addVertex(wx, cy + pos.y(), wz,
-                        ARGB.multiply(instance.getColor(v), quad.bakedColors().color(v)),
-                        us[v], vs[v], instance.overlayCoords(), light, nx, n.y(), nz);
+                wx[v] = cx + lx * fux + nlz[v] * fvx;
+                wy[v] = cy + pos.y();
+                wz[v] = cz + lx * fuz + nlz[v] * fvz;
+                uvs[v] = UVPair.pack(us[v], vs[v]);
+                instance.setLightCoords(v, lightAt(ctx.getRegion(), origin.getX() + wx[v], cell.getY(), origin.getZ() + wz[v]));
             }
+            emit(ctx, quad, instance, wx, wy, wz, uvs, nx, n.y(), nz);
         };
         renderer.tesselateBlock(out, 0f, 0f, 0f, ctx.getRegion(), cell, state, model, state.getSeed(cell));
     }
@@ -205,23 +211,44 @@ final class OffGridMesher {
         float cx = (float) (px - origin.getX()), cy = (float) (p.y() - origin.getY()), cz = (float) (pz - origin.getZ());
         float ux = (float) a[0], uz = (float) a[1], vx = (float) a[2], vz = (float) a[3];
         BlockQuadOutput out = (x, y, z, quad, instance) -> {
-            VertexConsumer buf = ctx.getOrCreateChunkBuffer(quad.materialInfo().layer());
             Vector3fc n = quad.direction().getUnitVec3f();
             float nx = n.x() * ux + n.z() * vx, nz = n.x() * uz + n.z() * vz;
-            int emission = quad.materialInfo().lightEmission();
+            float[] wx = new float[4], wy = new float[4], wz = new float[4];
+            long[] uvs = new long[4];
             for (int v = 0; v < 4; v++) {
                 Vector3fc pos = quad.position(v);
                 float lx = pos.x() - 0.5f, lz = pos.z() - 0.5f;
-                long uv = quad.packedUV(v);
-                float wx = cx + lx * ux + lz * vx, wz = cz + lx * uz + lz * vz;
-                int light = lightAt(ctx.getRegion(), origin.getX() + wx, cell.getY(), origin.getZ() + wz);
-                if (emission > 0) light = LightCoordsUtil.withBlock(light, Math.max(LightCoordsUtil.block(light), emission));
-                buf.addVertex(wx, cy + pos.y(), wz,
-                        ARGB.multiply(instance.getColor(v), quad.bakedColors().color(v)),
-                        UVPair.unpackU(uv), UVPair.unpackV(uv), instance.overlayCoords(),
-                        light, nx, n.y(), nz);
+                wx[v] = cx + lx * ux + lz * vx;
+                wy[v] = cy + pos.y();
+                wz[v] = cz + lx * uz + lz * vz;
+                uvs[v] = quad.packedUV(v);
+                // emission is added by the section builder from the quad's material (getLightCoordsWithEmission)
+                instance.setLightCoords(v, lightAt(ctx.getRegion(), origin.getX() + wx[v], cell.getY(), origin.getZ() + wz[v]));
             }
+            emit(ctx, quad, instance, wx, wy, wz, uvs, nx, n.y(), nz);
         };
         renderer.tesselateBlock(out, 0f, 0f, 0f, ctx.getRegion(), cell, state, model, state.getSeed(cell));
+    }
+
+    /**
+     * 26.4: section meshes hold a per-face record (whole-block offset in the section, tint, light) plus a shared table
+     * of quad shapes, so a rotated face becomes its own shape: corners relative to a block offset inside the section.
+     */
+    private static void emit(AddSectionGeometryEvent.SectionRenderingContext ctx, BakedQuad quad, QuadInstance instance,
+                             float[] wx, float[] wy, float[] wz, long[] uvs, float nx, float ny, float nz) {
+        float minX = Math.min(Math.min(wx[0], wx[1]), Math.min(wx[2], wx[3]));
+        float minY = Math.min(Math.min(wy[0], wy[1]), Math.min(wy[2], wy[3]));
+        float minZ = Math.min(Math.min(wz[0], wz[1]), Math.min(wz[2], wz[3]));
+        // the offset is packed at 1/15 block steps around 0..16, so keep it to whole blocks inside the section
+        float ox = Math.clamp((float) Math.floor(minX), 0f, 15f);
+        float oy = Math.clamp((float) Math.floor(minY), 0f, 15f);
+        float oz = Math.clamp((float) Math.floor(minZ), 0f, 15f);
+        BakedQuad shape = new BakedQuad(
+                new Vector3f(wx[0] - ox, wy[0] - oy, wz[0] - oz), new Vector3f(wx[1] - ox, wy[1] - oy, wz[1] - oz),
+                new Vector3f(wx[2] - ox, wy[2] - oy, wz[2] - oz), new Vector3f(wx[3] - ox, wy[3] - oy, wz[3] - oz),
+                uvs[0], uvs[1], uvs[2], uvs[3],
+                Direction.getApproximateNearest(nx, ny, nz), quad.materialInfo(), quad.bakedNormals(), quad.bakedColors());
+        SectionBufferBuilder buf = ctx.getOrCreateChunkBuffer(quad.materialInfo().layer());
+        buf.addQuad(ox, oy, oz, shape, instance);
     }
 }

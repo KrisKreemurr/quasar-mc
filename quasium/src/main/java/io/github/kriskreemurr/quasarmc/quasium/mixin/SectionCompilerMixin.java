@@ -46,9 +46,12 @@ public class SectionCompilerMixin {
         // colored light for vanilla terrain (no Meshelium on this GPU): before round light's per-build state ends
         if (results != null && io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.vanillaTerrain()) {
             boolean color = io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.active();
-            for (Map.Entry<ChunkSectionLayer, MeshData> e : results.renderedLayers.entrySet()) {
-                if (color) io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.bake(section, e.getValue());
-                io.github.kriskreemurr.quasarmc.quasium.light.VanillaSmartLeaves.apply(section, e.getKey(), e.getValue());
+            for (java.util.Iterator<Map.Entry<ChunkSectionLayer, MeshData>> it = results.renderedLayers.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<ChunkSectionLayer, MeshData> e = it.next();
+                if (color) io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.bake(section, e.getValue(), e.getKey());
+                MeshData kept = io.github.kriskreemurr.quasarmc.quasium.light.VanillaSmartLeaves.apply(section, e.getKey(), e.getValue());
+                if (kept == null) it.remove(); // every face was an inside leaf face
+                else e.setValue(kept);
             }
         }
         RoundLight.end();
@@ -58,8 +61,8 @@ public class SectionCompilerMixin {
             for (Map.Entry<ChunkSectionLayer, MeshData> e : results.renderedLayers.entrySet()) {
                 ChunkSectionLayer layer = e.getKey();
                 if (layer.translucent() || e.getValue() == null) continue;
-                if (!layer.pipeline(false).isCull()) continue; // two-sided geometry: never skip faces
-                FaceBuckets b = FaceBuckets.sortInPlace(e.getValue());
+                if (!layer.pipeline(false, false, false, false, null, false).isCull()) continue; // two-sided geometry: never skip faces
+                FaceBuckets b = FaceBuckets.sortInPlace(e.getValue(), layer);
                 if (b == null) continue;
                 if (buckets == null) buckets = new FaceBuckets[ChunkSectionLayer.values().length];
                 buckets[layer.ordinal()] = b;
