@@ -31,7 +31,7 @@ import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.LevelEvent;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
@@ -533,8 +533,8 @@ public final class OffGrid {
             return;
         }
         add(level, new OffGridPiece(state, x, y, z, yaw));
-        SoundType sound = state.getSoundType();
-        level.playSound(null, x, y, z, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1f) / 2f, sound.getPitch() * 0.8f);
+        BlockSoundSet sound = state.getSounds(level);
+        sound.placeSound().ifPresent(place -> level.playSound(null, x, y, z, place.value(), SoundSource.BLOCKS, (sound.volume() + 1f) / 2f, sound.pitch() * 0.8f));
         if (!player.getAbilities().instabuild) stack.shrink(1);
         // the client already swung its own arm; show it to everyone else
         player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);

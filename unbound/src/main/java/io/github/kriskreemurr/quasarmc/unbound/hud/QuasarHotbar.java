@@ -5,18 +5,17 @@ import java.lang.reflect.Method;
 import org.joml.Matrix3x2fStack;
 
 import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.GuiLayer;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+import net.neoforged.neoforge.client.gui.HudLayer;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 
 /**
  * Quasar's own hotbar: nine 24x24 tilted slots with 1 px gaps (224x24 strip),
@@ -50,8 +49,8 @@ public final class QuasarHotbar {
 
     private QuasarHotbar() {}
 
-    public static void register(RegisterGuiLayersEvent event) {
-        event.wrapLayer(VanillaGuiLayers.HOTBAR, vanilla -> (g, dt) -> draw(g, dt, vanilla));
+    public static void register(RegisterHudLayersEvent event) {
+        event.wrapLayer(VanillaHudLayers.HOTBAR, vanilla -> g -> draw(g, vanilla));
     }
 
     /** True when the offhand slot goes left of the hotbar (main hand set to Right). */
@@ -70,7 +69,7 @@ public final class QuasarHotbar {
     }
 
     /** Draws a vanilla bar layer {@link #BAR_LIFT} px higher. */
-    static GuiLayer lifted(GuiLayer vanilla) {
+    static HudLayer lifted(HudLayer vanilla) {
         return lifted(vanilla, BAR_LIFT);
     }
 
@@ -97,17 +96,17 @@ public final class QuasarHotbar {
     }
 
     /** Draws a vanilla layer {@code lift} px higher. */
-    static GuiLayer lifted(GuiLayer vanilla, int lift) {
-        return (g, dt) -> {
+    static HudLayer lifted(HudLayer vanilla, int lift) {
+        return g -> {
             Matrix3x2fStack pose = g.pose();
             pose.pushMatrix();
             pose.translate(0, -lift);
-            vanilla.render(g, dt);
+            vanilla.render(g);
             pose.popMatrix();
         };
     }
 
-    private static void draw(GuiGraphicsExtractor g, DeltaTracker dt, GuiLayer vanilla) {
+    private static void draw(GuiGraphicsExtractor g, HudLayer vanilla) {
         Minecraft mc = Minecraft.getInstance();
         Hud hud = mc.gui.hud;
         // Rows stacked above the hotbar (hearts, armor, food, air) start LIFT px higher.
@@ -118,34 +117,34 @@ public final class QuasarHotbar {
         if (!(mc.getCameraEntity() instanceof Player player) || mc.gameMode == null || mc.player == null
                 || mc.player.isSpectator()) {
             guiWidth = 0; // vanilla layout for anything drawn this frame
-            vanilla.render(g, dt); // spectator menu keeps vanilla's look
+            vanilla.render(g); // spectator menu keeps vanilla's look
             return;
         }
 
         guiWidth = g.guiWidth();
         int x = left(g);
         int y = top(g);
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR.get(), x, y, WIDTH, HEIGHT);
+        g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, HOTBAR.get(), x, y, WIDTH, HEIGHT);
         int sel = player.getInventory().getSelectedSlot();
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, SELECTION.get(), x + sel * PITCH - 1, y - 1, SLOT + 2, SLOT + 2);
+        g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, SELECTION.get(), x + sel * PITCH - 1, y - 1, SLOT + 2, SLOT + 2);
 
         // Offhand slot is always shown (empty frame when nothing is held), one slot cut from the strip.
         ItemStack offhand = player.getOffhandItem();
         // Vanilla rule: offhand on the left for right-handed players, right for left-handed.
         // The sanity dial takes the other side.
         int offX = offhandOnLeft(player) ? x - SLOT - OFFHAND_GAP : x + WIDTH + OFFHAND_GAP;
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR.get(), WIDTH, HEIGHT, 0, 0, offX, y, SLOT, SLOT);
+        g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, HOTBAR.get(), WIDTH, HEIGHT, 0, 0, offX, y, SLOT, SLOT);
 
         int seed = 1;
         for (int i = 0; i < 9; i++) {
-            slot(g, dt, player, player.getInventory().getItem(i), x + i * PITCH + 4, y + 4, seed++);
+            slot(g, player, player.getInventory().getItem(i), x + i * PITCH + 4, y + 4, seed++);
         }
-        slot(g, dt, player, offhand, offX + 4, y + 4, seed);
+        slot(g, player, offhand, offX + 4, y + 4, seed);
         // two-handed block in the main hand: the offhand is disabled, so its slot greys out and gets the red X (over the item)
         if (io.github.kriskreemurr.quasarmc.unbound.twohand.TwoHanded.blocksOffhand(player)) {
             g.nextStratum();
             g.fill(offX + 2, y + 2, offX + SLOT - 2, y + SLOT - 2, OFFHAND_DISABLED);
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, OFFHAND_X, offX, y, SLOT, SLOT);
+            g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, OFFHAND_X, offX, y, SLOT, SLOT);
         }
     }
 
@@ -156,16 +155,16 @@ public final class QuasarHotbar {
     private static boolean vanillaSlotFailed;
 
     /** Item plus count/durability, with vanilla's pick-up bounce when available. */
-    private static void slot(GuiGraphicsExtractor g, DeltaTracker dt, Player p, ItemStack stack, int x, int y, int seed) {
+    private static void slot(GuiGraphicsExtractor g, Player p, ItemStack stack, int x, int y, int seed) {
         if (stack.isEmpty()) return;
         if (!vanillaSlotFailed) {
             try {
                 if (vanillaSlot == null) {
                     vanillaSlot = Hud.class.getDeclaredMethod("extractSlot", GuiGraphicsExtractor.class, int.class,
-                            int.class, DeltaTracker.class, Player.class, ItemStack.class, int.class);
+                            int.class, Player.class, ItemStack.class, int.class);
                     vanillaSlot.setAccessible(true);
                 }
-                vanillaSlot.invoke(Minecraft.getInstance().gui.hud, g, x, y, dt, p, stack, seed);
+                vanillaSlot.invoke(Minecraft.getInstance().gui.hud, g, x, y, p, stack, seed);
                 return;
             } catch (ReflectiveOperationException | RuntimeException e) {
                 vanillaSlotFailed = true;

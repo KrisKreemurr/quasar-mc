@@ -4,16 +4,15 @@ import java.util.Random;
 
 import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
 import io.github.kriskreemurr.quasarmc.unbound.thirst.ThirstClientState;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 
 /**
  * Thirst row: 10 droplets (user's 9x9 sprites) right above the food row, same spacing and right edge
@@ -47,12 +46,12 @@ public final class QuasarThirstRow {
 
     private QuasarThirstRow() {}
 
-    public static void register(RegisterGuiLayersEvent event) {
-        event.registerAbove(VanillaGuiLayers.FOOD_LEVEL, Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "thirst"),
+    public static void register(RegisterHudLayersEvent event) {
+        event.registerAbove(VanillaHudLayers.FOOD_LEVEL, Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "thirst"),
                 QuasarThirstRow::draw);
     }
 
-    private static void draw(GuiGraphicsExtractor g, DeltaTracker dt) {
+    private static void draw(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         Hud hud = mc.gui.hud;
         if (hud.isHidden() || mc.gameMode == null || !mc.gameMode.canHurtPlayer()) return;
@@ -78,9 +77,9 @@ public final class QuasarThirstRow {
         for (int i = 0; i < 10; i++) {
             int x = right - 9 - i * QuasarHotbar.ICON_PITCH;
             int yo = jiggle ? y + RANDOM.nextInt(3) - 1 : y;
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, (blink ? BLINKING : EMPTY).get(), x, yo, 9, 9);
+            g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, (blink ? BLINKING : EMPTY).get(), x, yo, 9, 9);
             int q = Math.max(0, Math.min(4, halfPoints - i * 4));
-            if (q > 0) g.blitSprite(RenderPipelines.GUI_TEXTURED, FILL[q].get(), x, yo, 9, 9);
+            if (q > 0) g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, FILL[q].get(), x, yo, 9, 9);
         }
         hud.rightHeight += 10;
     }

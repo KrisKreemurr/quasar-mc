@@ -17,14 +17,14 @@ import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.renderpearl.api.pipeline.PolygonMode;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import io.github.kriskreemurr.quasarmc.quasium.Quasium;
 import io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig;
 import net.minecraft.client.CameraType;
@@ -115,7 +115,7 @@ public final class PlayerShadows {
     private static RenderPipeline pipeline;
     private static GpuSampler sampler;
     /** NeoForge pipeline modifier: entity pipelines -> the player shadow data variant (registered in QuasiumClient) */
-    public static final ResourceKey<PipelineModifier> DATA = ResourceKey.create(PipelineModifier.MODIFIERS_KEY,
+    public static final ResourceKey<PipelineModifier> DATA = ResourceKey.create(net.neoforged.neoforge.client.registries.NeoForgeClientRegistries.Keys.RENDER_PIPELINE_MODIFIER,
             Identifier.fromNamespaceAndPath(Quasium.MODID, "player_shadow_data"));
     private static final Identifier ENTITY_VSH = Identifier.withDefaultNamespace("core/entity");
     private static final Identifier DATA_SHADER = Identifier.fromNamespaceAndPath(Quasium.MODID, "core/entity_gbuffer");
@@ -406,7 +406,7 @@ public final class PlayerShadows {
                 modelView.set(view);
                 if (casters > 0) {
                 FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
-                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow map", colorView,
+                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow map", io.github.kriskreemurr.quasarmc.core.render.PassLayouts.of(colorView, depthView), colorView,
                         Optional.empty(), depthView, OptionalDouble.empty())) {
                     RenderSystem.bindDefaultUniforms(pass);
                     frame.executeSolid(pass);
@@ -625,8 +625,8 @@ public final class PlayerShadows {
             GpuTextureView terrainTex2 = blockOn && terrainValid && terrainBlend > 0f ? tHiMap().depthView : terrainTex;
             GpuTextureView farTex = blockOn && farValid && farOn ? far.depthView : terrainTex;
             // colour only: the main depth image is read as a texture, so it must not be attached
-            try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadows", mainColor, Optional.empty())) {
-                pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+            try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadows", io.github.kriskreemurr.quasarmc.core.render.PassLayouts.of(mainColor), mainColor, Optional.empty())) {
+                pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));
                 pass.setUniform("MainDepth", mainDepth, sampler);
                 pass.setUniform("ShadowDepth", depthView, sampler);
                 pass.setUniform("TerrainDepth", terrainTex, sampler);
@@ -793,7 +793,7 @@ public final class PlayerShadows {
             RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
             modelView.set(view);
             FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
-            try (RenderPass pass = encoder.createRenderPass(() -> "Quasium far entity shadow map", entFarColorView,
+            try (RenderPass pass = encoder.createRenderPass(() -> "Quasium far entity shadow map", io.github.kriskreemurr.quasarmc.core.render.PassLayouts.of(entFarColorView, entFarDepthView), entFarColorView,
                     Optional.empty(), entFarDepthView, OptionalDouble.empty())) {
                 RenderSystem.bindDefaultUniforms(pass);
                 frame.executeSolid(pass);
@@ -887,7 +887,7 @@ public final class PlayerShadows {
                 }
                 encoder.clearColorAndDepthTextures(insetColor[i], new Vector4f(0f, 0f, 0f, 0f), insetDepth[i], 0.0);
                 FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
-                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium character shadow map", insetColorView[i],
+                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium character shadow map", io.github.kriskreemurr.quasarmc.core.render.PassLayouts.of(insetColorView[i], insetDepthView[i]), insetColorView[i],
                         Optional.empty(), insetDepthView[i], OptionalDouble.empty())) {
                     RenderSystem.bindDefaultUniforms(pass);
                     frame.executeSolid(pass);
@@ -966,7 +966,7 @@ public final class PlayerShadows {
             modelView.set(main.viewRotationMatrix);
             RenderSystem.renderWithPipelineModifier(DATA, () -> {
                 FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
-                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow data", dataColorView,
+                try (RenderPass pass = encoder.createRenderPass(() -> "Quasium player shadow data", io.github.kriskreemurr.quasarmc.core.render.PassLayouts.of(dataColorView, dataDepthView), dataColorView,
                         Optional.empty(), dataDepthView, OptionalDouble.empty())) {
                     RenderSystem.bindDefaultUniforms(pass);
                     frame.executeSolid(pass);
@@ -1002,12 +1002,10 @@ public final class PlayerShadows {
         if (entity) {
             b.withVertexShader(DATA_SHADER)
                     .withFragmentShader(DATA_SHADER)
-                    .withColorTargetState(0, new ColorTargetState(Optional.empty(), GpuFormat.RGBA32_FLOAT,
-                            ColorTargetState.WRITE_ALL))
+                    .withColorTargetState(0, new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL))
                     .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true));
         } else {
-            b.withColorTargetState(0, new ColorTargetState(Optional.empty(), GpuFormat.RGBA32_FLOAT,
-                    ColorTargetState.WRITE_NONE));
+            b.withColorTargetState(0, new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_NONE));
             for (int i = 1; i < targets; i++) b.withUnusedColorTargetState(i);
             b.withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false));
         }
@@ -1525,8 +1523,7 @@ public final class PlayerShadows {
                 // never brightens dark pixels the way blending a colour over them did); alpha left alone
                 .withColorTargetState(new ColorTargetState(Optional.of(new BlendFunction(
                         com.mojang.renderpearl.api.pipeline.BlendFactor.DST_COLOR, com.mojang.renderpearl.api.pipeline.BlendFactor.ZERO,
-                        com.mojang.renderpearl.api.pipeline.BlendFactor.ZERO, com.mojang.renderpearl.api.pipeline.BlendFactor.ONE)),
-                        GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL))
+                        com.mojang.renderpearl.api.pipeline.BlendFactor.ZERO, com.mojang.renderpearl.api.pipeline.BlendFactor.ONE)), ColorTargetState.WRITE_ALL))
                 .withVertexBinding(0, VertexFormat.builder(0).addAttribute("Position", GpuFormat.RGB32_FLOAT).build())
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .build();

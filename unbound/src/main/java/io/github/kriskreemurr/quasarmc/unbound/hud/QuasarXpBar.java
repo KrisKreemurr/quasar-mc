@@ -5,19 +5,18 @@ import java.lang.reflect.Field;
 import com.mojang.datafixers.util.Pair;
 
 import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.contextualbar.ExperienceBar;
 import net.minecraft.client.gui.contextualbar.JumpableVehicleBar;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.PlayerRideableJumping;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.GuiLayer;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+import net.neoforged.neoforge.client.gui.HudLayer;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 
 /**
  * Quasar's wavy XP bar: 302x8 sprites (user art, 10 px boxes) (wave on rows 1-6, clear rows above and below),
@@ -43,15 +42,15 @@ public final class QuasarXpBar {
 
     private QuasarXpBar() {}
 
-    public static void register(RegisterGuiLayersEvent event) {
-        event.wrapLayer(VanillaGuiLayers.CONTEXTUAL_INFO_BAR_BACKGROUND, v -> bar(v, true));
-        event.wrapLayer(VanillaGuiLayers.CONTEXTUAL_INFO_BAR, v -> bar(v, false));
-        event.wrapLayer(VanillaGuiLayers.EXPERIENCE_LEVEL, v -> QuasarHotbar.lifted(v, LEVEL_LIFT));
+    public static void register(RegisterHudLayersEvent event) {
+        event.wrapLayer(VanillaHudLayers.CONTEXTUAL_INFO_BAR_BACKGROUND, v -> bar(v, true));
+        event.wrapLayer(VanillaHudLayers.CONTEXTUAL_INFO_BAR, v -> bar(v, false));
+        event.wrapLayer(VanillaHudLayers.EXPERIENCE_LEVEL, v -> QuasarHotbar.lifted(v, LEVEL_LIFT));
     }
 
-    private static GuiLayer bar(GuiLayer vanilla, boolean background) {
-        GuiLayer lifted = QuasarHotbar.lifted(vanilla);
-        return (g, dt) -> {
+    private static HudLayer bar(HudLayer vanilla, boolean background) {
+        HudLayer lifted = QuasarHotbar.lifted(vanilla);
+        return g -> {
             Object active = activeBar();
             if (active instanceof ExperienceBar) {
                 drawXp(g, background);
@@ -61,7 +60,7 @@ public final class QuasarXpBar {
                 if (xp) drawXp(g, background);
                 drawJump(g, background, xp ? QuasarHotbar.top(g) + OFFSET - JUMP_ABOVE : QuasarHotbar.top(g) + OFFSET);
             } else {
-                lifted.render(g, dt); // locator bar (and anything else) stays vanilla
+                lifted.render(g); // locator bar (and anything else) stays vanilla
             }
         };
     }
@@ -83,11 +82,11 @@ public final class QuasarXpBar {
         int x = g.guiWidth() / 2 - WIDTH / 2;
         int y = QuasarHotbar.top(g) + OFFSET;
         if (background) {
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, BACKGROUND, x, y, WIDTH, HEIGHT);
+            g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, BACKGROUND, x, y, WIDTH, HEIGHT);
         } else {
             int filled = Math.min(WIDTH, (int) (p.experienceProgress * (WIDTH + 1)));
             if (filled > 0) {
-                g.blitSprite(RenderPipelines.GUI_TEXTURED, PROGRESS, WIDTH, HEIGHT, 0, 0, x, y, filled, HEIGHT);
+                g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, PROGRESS, WIDTH, HEIGHT, 0, 0, x, y, filled, HEIGHT);
             }
         }
     }
@@ -100,12 +99,12 @@ public final class QuasarXpBar {
         int x = g.guiWidth() / 2 - WIDTH / 2;
         if (background) {
             // Camels: while the dash recharges the whole bar shows the cooldown art.
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, mount.getJumpCooldown() > 0 ? JUMP_COOLDOWN : JUMP_BACKGROUND,
+            g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, mount.getJumpCooldown() > 0 ? JUMP_COOLDOWN : JUMP_BACKGROUND,
                     x, y, WIDTH, HEIGHT);
         } else if (mount.getJumpCooldown() <= 0) {
             int filled = Math.min(WIDTH, (int) (p.getJumpRidingScale() * (WIDTH + 1)));
             if (filled > 0) {
-                g.blitSprite(RenderPipelines.GUI_TEXTURED, JUMP_PROGRESS, WIDTH, HEIGHT, 0, 0, x, y, filled, HEIGHT);
+                g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, JUMP_PROGRESS, WIDTH, HEIGHT, 0, 0, x, y, filled, HEIGHT);
             }
         }
     }

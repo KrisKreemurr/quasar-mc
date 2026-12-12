@@ -2,8 +2,8 @@ package io.github.kriskreemurr.quasarmc.quasium.light;
 
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import io.github.kriskreemurr.quasarmc.quasium.Quasium;
 import io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig;
 import net.minecraft.client.Minecraft;

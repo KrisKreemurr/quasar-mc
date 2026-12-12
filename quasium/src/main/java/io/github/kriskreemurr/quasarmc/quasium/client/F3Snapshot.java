@@ -6,7 +6,14 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.client.gui.components.debug.DebugCustomRenderer;
+import net.minecraft.client.gui.components.debug.DebugFact;
+import net.minecraft.client.gui.components.debug.DebugGroup;
+import net.minecraft.client.gui.components.debug.DebugGroups;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
+import net.minecraft.resources.ResourceKey;
+import java.util.function.Consumer;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
@@ -85,20 +92,32 @@ public final class F3Snapshot {
 
         List<String> priority = new ArrayList<>();
         List<String> lines = new ArrayList<>();
-        Map<Identifier, List<String>> groups = new LinkedHashMap<>();
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        // 26.4: F3 lines live in groups (title + lines/facts) instead of a flat list
         DebugScreenDisplayer displayer = new DebugScreenDisplayer() {
+            private List<String> group(DebugGroup g) {
+                if (g == DebugGroups.PRIORITY) return priority;
+                if (g == DebugGroups.MISC) return lines;
+                String title = g.title().getString();
+                return groups.computeIfAbsent(title.isEmpty() ? "#" + System.identityHashCode(g) : title, k -> {
+                    List<String> l = new ArrayList<>();
+                    if (!title.isEmpty()) l.add("[" + title + "]");
+                    return l;
+                });
+            }
             @Override public void addPriorityLine(String s) { priority.add(s); }
-            @Override public void addLine(String s) { lines.add(s); }
-            @Override public void addToGroup(Identifier id, Collection<String> c) {
-                groups.computeIfAbsent(id, k -> new ArrayList<>()).addAll(c);
+            @Override public void addToGroup(DebugGroup g, Collection<String> c) { group(g).addAll(c); }
+            @Override public void addToGroup(DebugGroup g, String s) { group(g).add(s); }
+            @Override public void addFactToGroup(DebugGroup g, String name, Consumer<DebugFact> builder) {
+                DebugFact fact = new DebugFact();
+                builder.accept(fact);
+                group(g).add(name + ": " + fact.result().getString());
             }
-            @Override public void addToGroup(Identifier id, String s) {
-                groups.computeIfAbsent(id, k -> new ArrayList<>()).add(s);
-            }
+            @Override public void addToGroup(DebugGroup g, DebugCustomRenderer renderer) { /* drawn widgets have no text */ }
         };
 
         boolean reduced = mc.showOnlyReducedInfo();
-        for (Map.Entry<Identifier, DebugScreenEntry> e : DebugScreenEntries.allEntries().entrySet()) {
+        for (Map.Entry<ResourceKey<DebugScreenEntry>, DebugScreenEntry> e : BuiltInClientRegistries.DEBUG_SCREEN_ENTRY.entrySet()) {
             DebugScreenEntryStatus status = mc.debugEntries.getStatus(e.getKey());
             if (status == DebugScreenEntryStatus.NEVER) continue;
             DebugScreenEntry entry = e.getValue();
@@ -112,7 +131,7 @@ public final class F3Snapshot {
             try {
                 entry.display(displayer, level, clientChunk, serverChunk);
             } catch (Throwable t) {
-                lines.add("(" + e.getKey() + " failed: " + t + ")");
+                lines.add("(" + e.getKey().identifier() + " failed: " + t + ")");
             }
         }
 

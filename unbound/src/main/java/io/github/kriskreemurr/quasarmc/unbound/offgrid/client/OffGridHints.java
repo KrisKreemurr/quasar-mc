@@ -4,13 +4,12 @@ import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
 import io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGrid;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 
 /**
  * Key hints in the bottom-right corner while you hold a carpet (user, 2026-12-01: "add the tool tips on the bottom
@@ -24,7 +23,7 @@ public final class OffGridHints {
     static final int ON = 0xFF7CFF7C, OFF = 0xFFAAAAAA, TEXT = 0xFFFFFFFF, DIM = 0xFFBBBBBB, BAD = 0xFFFF6060;
     static final int BACKDROP = 0x80000000;
 
-    public static void register(RegisterGuiLayersEvent event) {
+    public static void register(RegisterHudLayersEvent event) {
         event.registerAboveAll(Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "offgrid_hints"), OffGridHints::render);
     }
 
@@ -34,7 +33,7 @@ public final class OffGridHints {
         return "[" + k.getTranslatedKeyMessage().getString() + "]";
     }
 
-    private static void render(GuiGraphicsExtractor g, DeltaTracker dt) {
+    private static void render(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.isSpectator()) return;
         if (!OffGrid.canGoOffGrid(mc.player.getMainHandItem())) return;

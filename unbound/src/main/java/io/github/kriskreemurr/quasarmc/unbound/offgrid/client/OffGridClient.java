@@ -111,8 +111,11 @@ public final class OffGridClient {
             e.register(COPY);
             e.register(FREE);
         });
-        modBus.addListener(EntityRenderersEvent.RegisterRenderers.class,
-            e -> e.registerEntityRenderer(OffGrid.CARPET.get(), OffGridCarpetRenderer::new));
+        // 26.4: entity renderers are a client registry, keyed by the entity type's id
+        modBus.addListener(net.neoforged.neoforge.registries.RegisterEvent.class,
+            e -> e.register(net.minecraft.client.core.registries.ClientRegistries.ENTITY_RENDERER,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound.MODID, "offgrid_carpet"),
+                () -> (net.minecraft.client.renderer.entity.EntityRendererProvider<io.github.kriskreemurr.quasarmc.unbound.offgrid.OffGridCarpet>) OffGridCarpetRenderer::new));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick());
         NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, OffGridClient::onUse);
         NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, OffGridClient::onAttack);

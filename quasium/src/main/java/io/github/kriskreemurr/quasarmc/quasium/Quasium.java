@@ -21,7 +21,6 @@ public class Quasium {
         System.setProperty("quasarmc.quasium.videoSidebar", "true");
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent.class, event -> event.enqueueWork(() -> {
             io.github.kriskreemurr.quasarmc.quasium.light.DynamicLightsClient.register();
-            registerDebugEntry();
             // GPU upload: must run on the render thread between frames (enqueueWork runs on a loader thread, which
             // raced the loading screen's render pass and left colour grading off)
             net.minecraft.client.Minecraft.getInstance().execute(io.github.kriskreemurr.quasarmc.quasium.client.ColorGrade::init);
@@ -29,14 +28,5 @@ public class Quasium {
         LOGGER.info("Quasium loaded (face culling: {}, entity LOD: {})", QuasiumConfig.faceCulling ? "on" : "off", QuasiumConfig.entityLod ? "on" : "off");
     }
 
-    private static void registerDebugEntry() {
-        try {
-            io.github.kriskreemurr.quasarmc.quasium.mixin.DebugScreenEntriesAccessor.quasium$register(
-                    net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "quasium"),
-                    new io.github.kriskreemurr.quasarmc.quasium.entity.QuasiumDebugEntry());
-        } catch (Throwable t) {
-            LOGGER.warn("Could not add the Quasium F3 lines", t);
-        }
-    }
 
 }

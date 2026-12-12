@@ -4,7 +4,6 @@ import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
 import io.github.kriskreemurr.quasarmc.unbound.boomerang.BoomerangCatchPayload;
 import io.github.kriskreemurr.quasarmc.unbound.boomerang.BoomerangEntity;
 import io.github.kriskreemurr.quasarmc.unbound.boomerang.Boomerangs;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
@@ -12,8 +11,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 /** Client side: the spinning renderer, catching with an empty hand, and the "Catch!" prompt. */
@@ -40,12 +39,15 @@ public final class BoomerangClient {
         }
     }
 
-    public static void registerRenderers(EntityRenderersEvent.RegisterRenderers e) {
-        e.registerEntityRenderer(Boomerangs.ENTITY.get(), BoomerangRenderer::new);
+    /** 26.4: entity renderers are a client registry, keyed by the entity type's id */
+    public static void registerRenderers(net.neoforged.neoforge.registries.RegisterEvent e) {
+        e.register(net.minecraft.client.core.registries.ClientRegistries.ENTITY_RENDERER,
+            Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "boomerang"),
+            () -> (net.minecraft.client.renderer.entity.EntityRendererProvider<io.github.kriskreemurr.quasarmc.unbound.boomerang.BoomerangEntity>) BoomerangRenderer::new);
     }
 
-    public static void registerHud(RegisterGuiLayersEvent e) {
-        e.registerAbove(VanillaGuiLayers.CROSSHAIR, Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "boomerang_catch"),
+    public static void registerHud(RegisterHudLayersEvent e) {
+        e.registerAbove(VanillaHudLayers.CROSSHAIR, Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "boomerang_catch"),
             BoomerangClient::drawPrompt);
     }
 
@@ -90,7 +92,7 @@ public final class BoomerangClient {
         e.setCanceled(true);
     }
 
-    private static void drawPrompt(GuiGraphicsExtractor g, DeltaTracker dt) {
+    private static void drawPrompt(GuiGraphicsExtractor g) {
         if (catchable() == null) return;
         Minecraft mc = Minecraft.getInstance();
         boolean hasEmptyHand = mc.player.getMainHandItem().isEmpty() || mc.player.getOffhandItem().isEmpty();

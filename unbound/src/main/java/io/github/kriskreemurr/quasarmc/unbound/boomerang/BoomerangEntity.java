@@ -333,7 +333,7 @@ public class BoomerangEntity extends Projectile implements ItemSupplier {
                         // a Tidalrang leaving the water: splash at the surface, sizzle on lava
                         var sound = lava ? SoundEvents.LAVA_EXTINGUISH
                             : water || (tidal && state.getCollisionShape(level, bh.getBlockPos()).isEmpty()) ? SoundEvents.GENERIC_SPLASH
-                            : state.getSoundType().getBreakSound();
+                            : state.getSounds(level).breakSound().map(net.minecraft.core.Holder::value).orElse(SoundEvents.GENERIC_SPLASH);
                         level.playSound(null, bh.getLocation().x, bh.getLocation().y, bh.getLocation().z,
                             sound, SoundSource.PLAYERS, IMPACT_VOLUME, 1.0f);
                         if (live) explode(level, owner, bh.getLocation());

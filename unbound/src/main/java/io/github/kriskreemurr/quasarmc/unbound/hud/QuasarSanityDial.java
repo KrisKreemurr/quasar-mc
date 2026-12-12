@@ -3,13 +3,12 @@ package io.github.kriskreemurr.quasarmc.unbound.hud;
 import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
 import io.github.kriskreemurr.quasarmc.unbound.sanity.Sanity;
 import io.github.kriskreemurr.quasarmc.unbound.sanity.SanityClientState;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 
 /**
  * Sanity dial: a 26x26 orb on the side of the hotbar opposite the offhand (centred on the
@@ -46,8 +45,8 @@ public final class QuasarSanityDial {
 
     private QuasarSanityDial() {}
 
-    public static void register(RegisterGuiLayersEvent event) {
-        event.registerAbove(VanillaGuiLayers.HOTBAR, Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "sanity_dial"),
+    public static void register(RegisterHudLayersEvent event) {
+        event.registerAbove(VanillaHudLayers.HOTBAR, Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "sanity_dial"),
                 QuasarSanityDial::draw);
     }
 
@@ -58,7 +57,7 @@ public final class QuasarSanityDial {
         return Math.round(f * BOB_PX);
     }
 
-    private static void draw(GuiGraphicsExtractor g, DeltaTracker dt) {
+    private static void draw(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.isSpectator()) return;
 
@@ -68,7 +67,7 @@ public final class QuasarSanityDial {
                 ? hx + QuasarHotbar.WIDTH + QuasarHotbar.OFFHAND_GAP
                 : hx - QuasarHotbar.SLOT - QuasarHotbar.OFFHAND_GAP) - 1;
         int y = QuasarHotbar.top(g) - 1;
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, CONTAINER, x, y, SIZE, SIZE);
+        g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, CONTAINER, x, y, SIZE, SIZE);
 
         float target = Math.max(0f, Math.min(1f, SanityClientState.value / Sanity.MAX));
         long now = System.nanoTime();
@@ -80,12 +79,12 @@ public final class QuasarSanityDial {
         int h = Math.round(f * (FILL_BOTTOM - FILL_TOP));
         if (h > 0) {
             int top = FILL_BOTTOM - h;
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, FILL, SIZE, SIZE, 0, top, x, y + top, SIZE, h);
+            g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, FILL, SIZE, SIZE, 0, top, x, y + top, SIZE, h);
         }
 
         int stage = f > 2f / 3f ? 2 : f > 1f / 3f ? 1 : 0;
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, SHADOW[stage], x, y, SIZE, SIZE);
-        g.blitSprite(RenderPipelines.GUI_TEXTURED, BRAIN[stage], x, y, SIZE, SIZE);
+        g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, SHADOW[stage], x, y, SIZE, SIZE);
+        g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, BRAIN[stage], x, y, SIZE, SIZE);
 
         // Rate arrows (DST style): size = speed, pointing the way sanity is going, bobbing that way.
         // no arrow (and no bobbing) while the dial is pinned full or empty
@@ -95,7 +94,7 @@ public final class QuasarSanityDial {
             boolean down = tier < 0;
             int bob = bobOffset(System.currentTimeMillis());
             Identifier arrow = (down ? ARROW_DOWN : ARROW_UP)[Math.abs(tier) - 1];
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, arrow, x, y + (down ? bob : -bob), SIZE, SIZE);
+            g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, arrow, x, y + (down ? bob : -bob), SIZE, SIZE);
         }
     }
 }

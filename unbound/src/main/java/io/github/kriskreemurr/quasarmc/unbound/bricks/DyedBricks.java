@@ -57,7 +57,7 @@ public final class DyedBricks {
     private static BlockBehaviour.Properties props(String name, DyeColor dye) {
         return BlockBehaviour.Properties.ofFullCopy(Blocks.BRICKS)
                 .setId(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, name)))
-                .mapColor(dye.getMapColor());
+                .mapColor(net.minecraft.world.level.material.MapColor.DYE_TO_DEFAULT_COLOR.pick(dye));
     }
 
     private static void item(String name, Supplier<Block> block) {

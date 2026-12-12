@@ -36,8 +36,8 @@ public record CrackerBurstPayload(double x, double y, double z, long seed) imple
         FireworkExplosion.Shape[] shapes = FireworkExplosion.Shape.values();
         IntArrayList colors = new IntArrayList(), fades = new IntArrayList();
         int n = 2 + r.nextInt(2);
-        for (int i = 0; i < n; i++) colors.add(dyes[r.nextInt(dyes.length)].getFireworkColor());
-        if (r.nextBoolean()) fades.add(dyes[r.nextInt(dyes.length)].getFireworkColor());
+        for (int i = 0; i < n; i++) colors.add(FireworkExplosion.defaultFireworkTint(dyes[r.nextInt(dyes.length)]));
+        if (r.nextBoolean()) fades.add(FireworkExplosion.defaultFireworkTint(dyes[r.nextInt(dyes.length)]));
         FireworkExplosion burst = new FireworkExplosion(shapes[r.nextInt(shapes.length)], colors, fades, r.nextInt(3) == 0,
             r.nextInt(3) == 0);
         level.createFireworks(x, y, z, 0, 0, 0, java.util.List.of(burst), true);

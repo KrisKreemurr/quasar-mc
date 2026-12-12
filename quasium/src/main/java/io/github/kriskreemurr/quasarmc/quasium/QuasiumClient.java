@@ -9,6 +9,11 @@ import net.neoforged.fml.common.Mod;
 public class QuasiumClient {
     public QuasiumClient(IEventBus modEventBus) {
         io.github.kriskreemurr.quasarmc.quasium.client.F3Snapshot.register(modEventBus);
+        // 26.4: F3 entries are a client registry, filled through the normal RegisterEvent
+        modEventBus.addListener(net.neoforged.neoforge.registries.RegisterEvent.class, e -> e.register(
+                net.minecraft.client.core.registries.ClientRegistries.DEBUG_SCREEN_ENTRY,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(Quasium.MODID, "quasium"),
+                io.github.kriskreemurr.quasarmc.quasium.entity.QuasiumDebugEntry::new));
         // music only from jukeboxes, played through an old-speaker filter
         io.github.kriskreemurr.quasarmc.quasium.audio.JukeboxRadio.register();
         // spot light colours: redraw once per tick, only where a colour really changed
@@ -27,8 +32,10 @@ public class QuasiumClient {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 io.github.kriskreemurr.quasarmc.quasium.entity.MobMeshes::register);
         // player shadows: the entity-pipeline variant that writes skin-pixel positions and normals
-        modEventBus.addListener((net.neoforged.neoforge.client.pipeline.RegisterPipelineModifiersEvent e) ->
-                e.register(io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.DATA,
-                        io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows::modify));
+        // 26.4: pipeline modifiers are a NeoForge client registry
+        modEventBus.addListener(net.neoforged.neoforge.registries.RegisterEvent.class, e -> e.register(
+                net.neoforged.neoforge.client.registries.NeoForgeClientRegistries.Keys.RENDER_PIPELINE_MODIFIER,
+                io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.DATA.identifier(),
+                () -> io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows::modify));
     }
 }

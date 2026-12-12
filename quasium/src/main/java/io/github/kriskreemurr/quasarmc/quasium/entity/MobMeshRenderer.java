@@ -43,8 +43,8 @@ public final class MobMeshRenderer implements FeatureRenderer<MobMeshRenderer.Su
                     MobMeshes.Batch b = mesh.batches.get(i);
                     if (b.buffer == null || b.indexCount == 0) continue;
                     PreparedRenderType prepared = b.type.prepare();
-                    PreparedRenderType ours = new PreparedRenderType(prepared.name(), prepared.pipeline(),
-                            prepared.oitPipelineSet(), transforms, prepared.scissorState(), prepared.textures());
+                    PreparedRenderType ours = new PreparedRenderType(prepared.name(), prepared.pipelineProvider(),
+                            transforms, prepared.textures());
                     RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
                     GpuBuffer indices = quads.getBuffer(b.indexCount);
                     StagedVertexBuffer.ExecuteInfo info = new StagedVertexBuffer.ExecuteInfo(b.buffer, indices,

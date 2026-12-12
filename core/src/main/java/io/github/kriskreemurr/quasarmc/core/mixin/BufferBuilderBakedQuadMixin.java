@@ -33,7 +33,8 @@ public abstract class BufferBuilderBakedQuadMixin implements VertexConsumer {
         for (int vertex = 0; vertex < 4; vertex++) {
             Vector3fc position = quad.position(vertex);
             long packedUv = quad.packedUV(vertex);
-            int vertexColor = ARGB.multiply(instance.getColor(vertex), quad.bakedColors().color(vertex));
+            // 26.4: tint is one colour per quad, per-vertex shading moved to a separate brightness value.
+            int vertexColor = ARGB.scaleRGB(ARGB.multiply(instance.getColor(), quad.bakedColors().color(vertex)), instance.getBrightness(vertex));
             int light = instance.getLightCoordsWithEmission(vertex, lightEmission);
             Vector3f pos = matrix.transformPosition(position, this.quasar$pos);
             float u = UVPair.unpackU(packedUv);

@@ -7,7 +7,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 
 /** Client-only side of Quasar Unbound (HUD). Never loads on a dedicated server. */
 @Mod(value = QuasarUnbound.MODID, dist = Dist.CLIENT)
@@ -19,7 +19,7 @@ public class QuasarUnboundClient {
     }
 
     @SubscribeEvent
-    static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
+    static void onRegisterGuiLayers(RegisterHudLayersEvent event) {
         QuasarHotbar.register(event);
         QuasarXpBar.register(event);
         QuasarSanityDial.register(event);
@@ -34,7 +34,7 @@ public class QuasarUnboundClient {
     }
 
     @SubscribeEvent
-    static void onRegisterRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
+    static void onRegisterRenderers(net.neoforged.neoforge.registries.RegisterEvent event) {
         io.github.kriskreemurr.quasarmc.unbound.boomerang.client.BoomerangClient.registerRenderers(event);
     }
 

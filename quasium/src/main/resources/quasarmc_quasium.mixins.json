@@ -8,7 +8,6 @@
     "BlockEntityRenderStateTintMixin",
     "BlockStateShadeMixin",
     "CompiledSectionMeshMixin",
-    "DebugScreenEntriesAccessor",
     "EntityLightHolderMixin",
     "EntityLodHolderMixin",
     "EntityRenderDispatcherMixin",

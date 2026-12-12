@@ -8,7 +8,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.IronBarsBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.WaterloggedTransparentBlock;
 import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.WeatheringCopperBarsBlock;
@@ -64,7 +64,7 @@ public final class Grates {
                 .setId(ResourceKey.create(Registries.BLOCK, net.minecraft.resources.Identifier.parse(QuasarUnbound.MODID + ":" + name)))
                 .mapColor(color)
                 .strength(hardness, 6.0f)
-                .sound(SoundType.COPPER_GRATE)
+                .sound(BlockSoundSets.COPPER_GRATE)
                 .requiresCorrectToolForDrops()
                 .noOcclusion()
                 .isValidSpawn((state, level, pos, type) -> false)

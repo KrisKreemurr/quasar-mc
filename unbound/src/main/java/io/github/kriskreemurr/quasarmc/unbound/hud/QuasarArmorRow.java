@@ -3,7 +3,7 @@ package io.github.kriskreemurr.quasarmc.unbound.hud;
 import io.github.kriskreemurr.quasarmc.unbound.QuasarUnbound;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -58,10 +58,10 @@ public final class QuasarArmorRow {
         int armorQ = quarters(player != null ? player.getAttributeValue(Attributes.ARMOR) : 0, index);
         int protQ = Math.min(armorQ, quarters(protectionPoints(), index));
         if (protQ == 4) {
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_Q[4].get(), x, iy, 11, 11);
+            g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, PROT_Q[4].get(), x, iy, 11, 11);
         } else {
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, ARMOR_Q[armorQ].get(), x, iy, 11, 11);
-            if (protQ > 0) g.blitSprite(RenderPipelines.GUI_TEXTURED, PROT_Q[protQ].get(), x, iy, 11, 11);
+            g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, ARMOR_Q[armorQ].get(), x, iy, 11, 11);
+            if (protQ > 0) g.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, PROT_Q[protQ].get(), x, iy, 11, 11);
         }
     }
 

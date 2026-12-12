@@ -12,14 +12,14 @@ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PolygonMode;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanConst;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
@@ -217,8 +217,8 @@ public final class FrameGen {
 
     private static void pass(CommandEncoder encoder, int mode, GpuTextureView target, String samplerName, GpuTextureView source,
                              GpuBufferSlice uniforms, GpuBufferSlice vertices) {
-        try (RenderPass pass = encoder.createRenderPass(() -> "Quasium frame gen inputs " + mode, target, Optional.empty())) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(pipelines[mode]));
+        try (RenderPass pass = encoder.createRenderPass(() -> "Quasium frame gen inputs " + mode, io.github.kriskreemurr.quasarmc.core.render.PassLayouts.of(target), target, Optional.empty())) {
+            pass.setPipeline(RenderSystem.getCompiledPipeline(pipelines[mode], pass.activeSubpass()));
             pass.setUniform(samplerName, source, sampler);
             pass.setUniform("FgUniforms", uniforms);
             pass.setVertexBuffer(0, vertices);
@@ -251,7 +251,7 @@ public final class FrameGen {
                                 .build())
                         .withCull(false)
                         .withPolygonMode(PolygonMode.FILL)
-                        .withColorTargetState(new ColorTargetState(Optional.empty(), formats[m], ColorTargetState.WRITE_ALL))
+                        .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL))
                         .withVertexBinding(0, VertexFormat.builder(0).addAttribute("Position", GpuFormat.RGB32_FLOAT).build())
                         .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                         .build();

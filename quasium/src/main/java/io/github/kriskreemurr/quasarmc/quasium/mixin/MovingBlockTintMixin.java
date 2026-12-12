@@ -20,6 +20,6 @@ public abstract class MovingBlockTintMixin {
         net.minecraft.core.BlockPos pos = EntityTint.movingPos;
         if (pos == null) return;
         int tint = EntityTint.computeBlock(pos, instance.getLightCoords(0));
-        if (tint != -1) instance.multiplyColor(tint);
+        if (tint != -1) instance.setColor(net.minecraft.util.ARGB.multiply(instance.getColor(), tint));
     }
 }
