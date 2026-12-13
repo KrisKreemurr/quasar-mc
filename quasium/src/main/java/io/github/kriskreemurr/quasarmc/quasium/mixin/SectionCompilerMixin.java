@@ -76,4 +76,32 @@ public class SectionCompilerMixin {
         }
         ((FaceBucketHolder) (Object) results).quasium$setBuckets(buckets);
     }
+
+    /**
+     * Leaf occlusion: vanilla's section visibility graph only counts solid-render blocks as walls, and leaves never
+     * are, so a forest hides nothing on the CPU: every section behind a canopy stays "visible" and costs per-section
+     * work each frame (block entities, entity checks, terrain lists). Interior leaves - all six neighbours leaves or
+     * solid - count as walls here. The outer leaf layer stays see-through, so tree edges and single-layer leaves look
+     * the same; only what's behind a canopy's thick core is culled. Quasium config {@code leafOcclusion}.
+     */
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
+            method = "compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;Ljava/util/List;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;isSolidRender()Z"))
+    private boolean quasium$leafOcclusion(net.minecraft.world.level.block.state.BlockState state,
+                                          com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original,
+                                          @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) RenderSectionRegion region,
+                                          @com.llamalad7.mixinextras.sugar.Local(ordinal = 2) net.minecraft.core.BlockPos pos) {
+        if (original.call(state)) return true;
+        if (!io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig.leafOcclusion
+                || !state.is(net.minecraft.tags.BlockTags.LEAVES)) return false;
+        net.minecraft.core.BlockPos.MutableBlockPos n = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (net.minecraft.core.Direction d : quasium$DIRS) {
+            n.setWithOffset(pos, d);
+            net.minecraft.world.level.block.state.BlockState s = region.getBlockState(n);
+            if (!s.is(net.minecraft.tags.BlockTags.LEAVES) && !s.isSolidRender()) return false;
+        }
+        return true;
+    }
+
+    @Unique private static final net.minecraft.core.Direction[] quasium$DIRS = net.minecraft.core.Direction.values();
 }

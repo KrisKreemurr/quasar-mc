@@ -12,6 +12,8 @@ import java.util.Properties;
 public final class QuasiumConfig {
     /** Skip chunk faces that point away from the camera. Takes effect on the next frame. */
     public static volatile boolean faceCulling = true;
+    /** interior leaves (all six neighbours leaves or solid) block the view in the section visibility graph */
+    public static volatile boolean leafOcclusion = true;
 
     /** Far entities rebuild their animation/pose fewer times per second. */
     public static volatile boolean entityLod = true;
@@ -93,6 +95,7 @@ public final class QuasiumConfig {
         try (Reader r = Files.newBufferedReader(f)) {
             p.load(r);
             faceCulling = Boolean.parseBoolean(p.getProperty("faceCulling", "true"));
+            leafOcclusion = Boolean.parseBoolean(p.getProperty("leafOcclusion", "true"));
             entityLod = Boolean.parseBoolean(p.getProperty("entityLod", "true"));
             smoothEntityLight = Boolean.parseBoolean(p.getProperty("smoothEntityLight", "true"));
             roundLight = Boolean.parseBoolean(p.getProperty("roundLight", "true"));
@@ -129,6 +132,7 @@ public final class QuasiumConfig {
         apply();
         Properties p = new Properties();
         p.setProperty("faceCulling", Boolean.toString(faceCulling));
+        p.setProperty("leafOcclusion", Boolean.toString(leafOcclusion));
         p.setProperty("entityLod", Boolean.toString(entityLod));
         p.setProperty("smoothEntityLight", Boolean.toString(smoothEntityLight));
         p.setProperty("roundLight", Boolean.toString(roundLight));
