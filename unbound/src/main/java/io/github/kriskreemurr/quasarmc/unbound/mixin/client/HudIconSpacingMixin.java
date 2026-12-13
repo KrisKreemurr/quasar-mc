@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 
 import io.github.kriskreemurr.quasarmc.unbound.hud.QuasarArmorRow;
 import io.github.kriskreemurr.quasarmc.unbound.hud.QuasarHotbar;
@@ -23,7 +23,7 @@ import net.minecraft.client.gui.Hud;
 @Mixin(Hud.class)
 public abstract class HudIconSpacingMixin {
     private static final String BLIT =
-            "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V";
+            "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V";
 
     @ModifyArg(method = "extractHeart", at = @At(value = "INVOKE", target = BLIT), index = 2)
     private int quasar$heartX(int x) {
@@ -32,7 +32,7 @@ public abstract class HudIconSpacingMixin {
 
     /** Armor icons: Quasar's shields plus Protection glint, at the respaced position. */
     @WrapOperation(method = "extractArmor", at = @At(value = "INVOKE", target = BLIT))
-    private static void quasar$armorIcon(GuiGraphicsExtractor g, RenderPipeline pipeline, Identifier sprite,
+    private static void quasar$armorIcon(GuiGraphicsExtractor g, GuiPipeline pipeline, Identifier sprite,
             int x, int y, int w, int h, Operation<Void> original) {
         QuasarArmorRow.draw(g, sprite, x, y);
     }
