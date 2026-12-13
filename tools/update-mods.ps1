@@ -112,7 +112,15 @@ $sources = @(
     # Immersive Paintings fork (GPL-3.0, Luke100000). Needs Fzzy Config for NeoForge 26.4 in mods.
     @{ Repo = "KrisKreemurr/quasar-immersivepaintings"; Branch = $Branch; Artifact = "quasar-immersivepaintings-$Mc"; Workflow = "quasar-build.yml";
        Take = @("immersive_paintings-neoforge-*.jar");
-       Remove = @("immersive_paintings*.jar", "immersive-paintings*.jar", "ImmersivePaintings*.jar") }
+       Remove = @("immersive_paintings*.jar", "immersive-paintings*.jar", "ImmersivePaintings*.jar") },
+    # No Chat Reports fork (WTFPL, Aizistral): chat stays unsigned/unreportable.
+    @{ Repo = "KrisKreemurr/quasar-no-chat-reports"; Branch = $Branch;  Artifact = "quasar-nochatreports-$Mc";
+       Take = @("NoChatReports-NEOFORGE-MC$Mc-*.jar");
+       Remove = @("NoChatReports*.jar", "nochatreports*.jar") },
+    # FerriteCore fork (MIT, malte0811): memory savings for block states and models.
+    @{ Repo = "KrisKreemurr/quasar-ferritecore"; Branch = $Branch;      Artifact = "quasar-ferritecore-$Mc"; Workflow = "build.yaml";
+       Take = @("ferritecore-*-neoforge.jar");
+       Remove = @("ferritecore*.jar", "FerriteCore*.jar") }
 )
 
 $temp = Join-Path $env:TEMP "quasar-mods-update"
