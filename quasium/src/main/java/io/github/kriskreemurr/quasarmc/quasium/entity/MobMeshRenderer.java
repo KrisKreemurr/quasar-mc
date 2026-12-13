@@ -29,6 +29,20 @@ public final class MobMeshRenderer implements FeatureRenderer<MobMeshRenderer.Su
 
     @Override
     public void prepareGroup(FeatureFrameContext context, List<Submit> submits, boolean strictlyOrdered) {
+        // 26.4: a texture's first use uploads it, and uploads are refused while a render pass is open.
+        // prepareGroup runs before the pass, so touch every batch's render type (and its textures) here.
+        for (Submit submit : submits) {
+            MobMeshes.Mesh mesh = submit.mesh();
+            try {
+                for (int i = 0; i < mesh.used; i++) {
+                    MobMeshes.Batch b = mesh.batches.get(i);
+                    if (b.buffer != null && b.indexCount != 0) b.type.prepare();
+                }
+            } catch (Throwable t) {
+                MobMeshes.fail("preparing a kept mob mesh", t);
+                return;
+            }
+        }
     }
 
     @Override
