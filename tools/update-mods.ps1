@@ -1,11 +1,24 @@
-# Quasar MC: pulls the newest successful CI builds of all our mods straight into the MultiMC mods folder.
+# Quasar MC: pulls the newest successful CI builds of all our mods straight into the instance mods folder (Prism or MultiMC).
 # Needs the GitHub CLI once:  winget install GitHub.cli   then   gh auth login
 # Run it by double-clicking update-mods.bat (or: powershell -ExecutionPolicy Bypass -File update-mods.ps1)
 
-# Your instance folder keeps its old name when you switch it to 26.4 in MultiMC, so the default path still says 26.3.
+# Default: the Prism instance "26.4 NeoForge" (Prism calls the game folder "minecraft"), then the old MultiMC one.
+# Another folder: update-mods.bat -Mods "C:\path\to\mods"
 param(
-    [string]$Mods = "G:\MultiMC\instances\26.3\.minecraft\mods"
+    [string]$Mods = ""
 )
+# Older copies of this script pass their default (the MultiMC folder) when they rerun the updated script: treat it as unset.
+$oldDefault = "G:\MultiMC\instances\26.3\.minecraft\mods"
+if ($env:QUASAR_UPDATER_FRESH -and $Mods -eq $oldDefault -and -not $env:QUASAR_MODS_CHOSEN) { $Mods = "" }
+$modsChosen = [bool]$Mods
+if (-not $Mods) {
+    $candidates = @(
+        (Join-Path $env:APPDATA "PrismLauncher\instances\26.4 NeoForge\minecraft\mods"),
+        "G:\MultiMC\instances\26.3\.minecraft\mods"
+    )
+    $Mods = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $Mods) { $Mods = $candidates[0] }
+}
 
 # Minecraft version the pack is on: every fork builds it on its quasar/<version> branch.
 $Mc = "26.4"
@@ -35,6 +48,7 @@ if (-not $env:QUASAR_UPDATER_FRESH) {
             Write-Host "Updating the updater itself..." -ForegroundColor Cyan
             Set-Content -Path $self -Value $text -Encoding UTF8
             $env:QUASAR_UPDATER_FRESH = "1"
+            if ($modsChosen) { $env:QUASAR_MODS_CHOSEN = "1" }
             & powershell -NoProfile -ExecutionPolicy Bypass -File $self -Mods $Mods
             exit $LASTEXITCODE
         }
