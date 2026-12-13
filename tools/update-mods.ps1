@@ -2,9 +2,14 @@
 # Needs the GitHub CLI once:  winget install GitHub.cli   then   gh auth login
 # Run it by double-clicking update-mods.bat (or: powershell -ExecutionPolicy Bypass -File update-mods.ps1)
 
+# Your instance folder keeps its old name when you switch it to 26.4 in MultiMC, so the default path still says 26.3.
 param(
     [string]$Mods = "G:\MultiMC\instances\26.3\.minecraft\mods"
 )
+
+# Minecraft version the pack is on: every fork builds it on its quasar/<version> branch.
+$Mc = "26.4"
+$Branch = "quasar/$Mc"
 
 $ErrorActionPreference = "Stop"
 
@@ -43,53 +48,55 @@ if (-not (Test-Path $Mods)) {
 
 # repo, branch, artifact name, jars to install, old jars to remove first
 $sources = @(
-    @{ Repo = "KrisKreemurr/quasar-mc";         Branch = "main";        Artifact = "quasar-mc-mods";
+    # quasar-mc builds 26.4 on quasar/26.4 until that branch is merged into main.
+    @{ Repo = "KrisKreemurr/quasar-mc";         Branch = $Branch;       Artifact = "quasar-mc-mods";
        Take = @("quasarmc_core-*.jar", "quasarmc_lighting-*.jar", "quasarmc_quasium-*.jar", "quasarmc_unbound-*.jar");
        Remove = @("quasarmc_core-*.jar", "quasarmc_lighting-*.jar", "quasarmc_quasium-*.jar", "quasarmc_unbound-*.jar") },
-    @{ Repo = "KrisKreemurr/quasar-figura";     Branch = "quasar/26.3"; Artifact = "figura-quasar-neoforge";
+    @{ Repo = "KrisKreemurr/quasar-figura";     Branch = $Branch;       Artifact = "figura-quasar-neoforge";
        Take = @("figura*.jar");
        Remove = @("figura*.jar") },
-    @{ Repo = "KrisKreemurr/quasar-horizons";   Branch = "quasar/26.3"; Artifact = "quasar-horizons-26.3";
-       Take = @("QuasarHorizons-*-fabric-neoforge.jar", "DistantHorizons-*-fabric-neoforge.jar");
+    # Horizons 26.4 is one NeoForge jar (Distant Horizons is built in); old DistantHorizons jars get removed.
+    @{ Repo = "KrisKreemurr/quasar-horizons";   Branch = $Branch;       Artifact = "quasar-horizons-$Mc";
+       Take = @("QuasarHorizons-*.jar");
        Remove = @("QuasarHorizons*.jar", "DistantHorizons*.jar") },
-    @{ Repo = "KrisKreemurr/quasar-creativecore"; Branch = "quasar/26.3"; Artifact = "quasar-creativecore-26.3";
+    @{ Repo = "KrisKreemurr/quasar-creativecore"; Branch = $Branch;     Artifact = "quasar-creativecore-$Mc";
        Take = @("CreativeCore_NEOFORGE_v*.jar");
        Remove = @("CreativeCore*.jar", "creativecore*.jar") },
-    # LittleTiles 26.3 port: first-boot build (tiles load/save/work but are not drawn yet - render rewrite pending)
-    @{ Repo = "KrisKreemurr/quasar-littletiles"; Branch = "quasar/26.3"; Artifact = "quasar-littletiles-26.3";
+    # LittleTiles: 26.4 port with the new chunk mesher (first build that should draw tiles - check in game)
+    @{ Repo = "KrisKreemurr/quasar-littletiles"; Branch = $Branch;      Artifact = "quasar-littletiles-$Mc";
        Take = @("LittleTiles_BETA_v*.jar");
        Remove = @("LittleTiles*.jar", "littletiles*.jar") },
     # Meshelium fork (LGPL-3.0): mesh-shader terrain + Quasar lighting changes
-    @{ Repo = "KrisKreemurr/quasar-meshelium"; Branch = "quasar/26.3"; Artifact = "quasar-meshelium-26.3";
+    @{ Repo = "KrisKreemurr/quasar-meshelium"; Branch = $Branch;        Artifact = "quasar-meshelium-$Mc";
        Take = @("QuasarMeshelium-neoforge-*.jar");
        Remove = @("QuasarMeshelium*.jar", "meshelium*.jar", "Meshelium*.jar") },
-    # Immersive Portals fork (Apache-2.0): seamless portals, 26.3 port (renderer replaced by Quasar MC's)
-    @{ Repo = "KrisKreemurr/quasar-immersiveportals"; Branch = "quasar/26.3"; Artifact = "quasar-immersiveportals-26.3";
+    # Immersive Portals fork (Apache-2.0): seamless portals (renderer replaced by Quasar MC's)
+    @{ Repo = "KrisKreemurr/quasar-immersiveportals"; Branch = $Branch; Artifact = "quasar-immersiveportals-$Mc";
        Take = @("QuasarImmersivePortals-*.jar");
        Remove = @("QuasarImmersivePortals*.jar", "immersive_portals*.jar", "immersive-portals*.jar", "imm_ptl*.jar") },
     # Diorama fork (MIT): 3D minimap/world map, Quasar performance fixes (later: GPS gate)
-    @{ Repo = "KrisKreemurr/quasar-diorama"; Branch = "quasar/26.3"; Artifact = "quasar-diorama-26.3";
+    @{ Repo = "KrisKreemurr/quasar-diorama"; Branch = $Branch;          Artifact = "quasar-diorama-$Mc";
        Take = @("QuasarDiorama-*.jar");
        Remove = @("QuasarDiorama*.jar", "diorama-*.jar") },
-    # Create fork (from Create: Adapted, MIT): 26.3 port, Vulkan-only (no Flywheel OpenGL backend).
-    # Replaces the CurseForge Create: Adapted jar. Still needs the official Create 6.0.10 jar in .minecraft\create_original.
-    @{ Repo = "KrisKreemurr/quasar-create"; Branch = "port-26.3"; Artifact = "quasar-create";
-       Take = @("create-26.3-*.jar");
+    # Create fork (from Create: Adapted, MIT): Vulkan-only (no Flywheel OpenGL backend). Replaces Create: Adapted.
+    # Still needs the official Create 6.0.10 (1.21.1) jar in .minecraft\create_original.
+    @{ Repo = "KrisKreemurr/quasar-create"; Branch = $Branch;           Artifact = "quasar-create-$Mc";
+       Take = @("create-$Mc-*.jar");
        Remove = @("create-adapted-*.jar", "create-26.*.jar") },
     # Sound Physics Remastered fork (GPL-3.0, henkelmax): Immersive Portals level-swap fix; later jukebox filter, Create Doppler.
-    @{ Repo = "KrisKreemurr/quasar-sound-physics-remastered"; Branch = "quasar/26.3"; Artifact = "quasar-sound-physics-remastered-26.3";
+    @{ Repo = "KrisKreemurr/quasar-sound-physics-remastered"; Branch = $Branch; Artifact = "quasar-sound-physics-remastered-$Mc";
        Take = @("sound-physics-remastered*.jar");
        Remove = @("sound-physics-remastered*.jar", "sound_physics_perfected*.jar") },
-    # Fairy Lights fork (MIT, lucalabs-de/FairyLightsFabric 26.1.2 branch): NeoForge 26.3 port.
-    @{ Repo = "KrisKreemurr/quasar-fairylights"; Branch = "quasar/26.3"; Artifact = "quasar-fairylights";
+    # Fairy Lights fork (MIT, lucalabs-de/FairyLightsFabric).
+    @{ Repo = "KrisKreemurr/quasar-fairylights"; Branch = $Branch;      Artifact = "quasar-fairylights";
        Take = @("QuasarFairyLights-neoforge-*.jar");
        Remove = @("QuasarFairyLights*.jar", "fairylights*.jar", "fairy-lights*.jar") },
-    # Plasmo Voice fork (LGPL-3.0): base for our voice chat (walkie-talkies, radios). Upstream already builds 26.3.
-    @{ Repo = "KrisKreemurr/quasar-plasmo-voice"; Branch = "quasar/26.3"; Artifact = "quasar-plasmo-voice-26.3"; Workflow = "quasar-build.yml";
-       Take = @("plasmovoice-neoforge-26.3-*.jar");
+    # Plasmo Voice fork (LGPL-3.0): base for our voice chat (walkie-talkies, radios).
+    @{ Repo = "KrisKreemurr/quasar-plasmo-voice"; Branch = $Branch;     Artifact = "quasar-plasmo-voice-$Mc"; Workflow = "quasar-build.yml";
+       Take = @("plasmovoice-neoforge-$Mc-*.jar");
        Remove = @("plasmovoice*.jar", "PlasmoVoice*.jar", "plasmo-voice*.jar") },
-    # Immersive Paintings fork (GPL-3.0, Luke100000): from upstream's 26.3 branch. Needs Fzzy Config (NeoForge 26.3) in mods.
-    @{ Repo = "KrisKreemurr/quasar-immersivepaintings"; Branch = "quasar/26.3"; Artifact = "quasar-immersivepaintings-26.3"; Workflow = "quasar-build.yml";
+    # Immersive Paintings fork (GPL-3.0, Luke100000). Needs Fzzy Config for NeoForge 26.4 in mods.
+    @{ Repo = "KrisKreemurr/quasar-immersivepaintings"; Branch = $Branch; Artifact = "quasar-immersivepaintings-$Mc"; Workflow = "quasar-build.yml";
        Take = @("immersive_paintings-neoforge-*.jar");
        Remove = @("immersive_paintings*.jar", "immersive-paintings*.jar", "ImmersivePaintings*.jar") }
 )
@@ -122,4 +129,10 @@ foreach ($s in $sources) {
 }
 
 if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }
-Write-Host "Done. Mods folder: $Mods" -ForegroundColor Cyan
+# Jars we don't build (Fzzy Config, Cloth Config, ...) have to be swapped by hand: point out any left from an older version.
+$old = Get-ChildItem $Mods -Filter "*.jar" | Where-Object { $_.Name -match "26\.[0-9]" -and $_.Name -notmatch [regex]::Escape($Mc) }
+if ($old) {
+    Write-Host "These jars look like they're for another Minecraft version (need $Mc builds):" -ForegroundColor Yellow
+    $old | ForEach-Object { Write-Host "   ? $($_.Name)" -ForegroundColor Yellow }
+}
+Write-Host "Done (Minecraft $Mc). Mods folder: $Mods" -ForegroundColor Cyan
