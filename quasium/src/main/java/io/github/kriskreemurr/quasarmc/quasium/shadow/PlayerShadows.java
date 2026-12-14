@@ -146,6 +146,23 @@ public final class PlayerShadows {
 
     private PlayerShadows() {}
 
+    /**
+     * crowd-shadow-cap-1: only the nearest players (you plus {@link QuasiumConfig#maxAvatarShadows} others) cast a real
+     * shadow and get the body data pass; the rest keep vanilla's round blob. Each one is another avatar build per
+     * frame (30-avatar crowd test: shadows 9.4 ms of a 23 ms frame).
+     */
+    private static java.util.Set<Integer> shadowPlayers(net.minecraft.client.multiplayer.ClientLevel level, Vec3 cam) {
+        Entity self = Minecraft.getInstance().getCameraEntity();
+        List<net.minecraft.world.entity.player.Player> others = new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.player.Player p : level.players()) if (p != self) others.add(p);
+        int max = Math.max(0, QuasiumConfig.maxAvatarShadows);
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        if (self != null) ids.add(self.getId());
+        if (others.size() > max) others.sort(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(cam)));
+        for (int i = 0; i < Math.min(max, others.size()); i++) ids.add(others.get(i).getId());
+        return ids;
+    }
+
     /** whether {@code e} cast a real shadow last frame (its vanilla blob shadow is then hidden) */
     public static boolean casts(Entity e) {
         return casting.contains(e.getId());
@@ -364,9 +381,11 @@ public final class PlayerShadows {
             boolean others = QuasiumConfig.entityShadows;
             Iterable<? extends Entity> candidates = others ? level.entitiesForRendering() : level.players();
             casterFrame++;
+            java.util.Set<Integer> playerCasters = shadowPlayers(level, cam);
             for (Entity p : candidates) {
                 boolean player = p instanceof net.minecraft.world.entity.player.Player;
                 if (!player && !castsEntityShadow(p)) continue;
+                if (player && !playerCasters.contains(p.getId())) continue;
                 if (p.isRemoved() || p.isSpectator() || p.isInvisible()) continue;
                 // big casters (trains, contraptions) by their nearest point, not their centre
                 if ((player ? p.distanceToSqr(cam) : p.getBoundingBox().distanceToSqr(cam)) > r2) continue;
@@ -942,8 +961,10 @@ public final class PlayerShadows {
         PoseStack pose = new PoseStack();
         double r = COVERAGE * 0.5 + 4.0;
         int n = 0;
+        java.util.Set<Integer> playerCasters = shadowPlayers(level, cam);
         for (Entity p : level.players()) {
             if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r * r) continue;
+            if (!playerCasters.contains(p.getId())) continue;
             // only players actually on screen: the data is only read where they are visible
             if (!onScreen(erd, p, main, cam, partialTick)) continue;
             EntityRenderState state = erd.extractEntity(p, partialTick);
