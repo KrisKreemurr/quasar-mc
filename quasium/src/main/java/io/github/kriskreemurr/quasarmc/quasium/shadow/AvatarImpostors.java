@@ -81,6 +81,7 @@ public final class AvatarImpostors {
     private static GpuTexture atlas, tileColor, tileDepth;
     private static GpuTextureView atlasView, tileColorView, tileDepthView;
     private static FeatureRenderDispatcher dispatcher;
+    private static RenderBuffers buffers;
     private static boolean failed;
     private static final java.util.Set<Integer> impostorIds = new java.util.HashSet<>();
 
@@ -229,7 +230,8 @@ public final class AvatarImpostors {
         CommandEncoder encoder = device.createCommandEncoder();
         ensureTargets(device);
         if (dispatcher == null) {
-            dispatcher = new FeatureRenderDispatcher(new RenderBuffers(1), mc.getModelManager(), mc.getAtlasManager(),
+            buffers = new RenderBuffers(1);
+            dispatcher = new FeatureRenderDispatcher(buffers, mc.getModelManager(), mc.getAtlasManager(),
                     mc.font, mc.gameRenderer.gameRenderState());
         }
         EntityRenderDispatcher erd = mc.getEntityRenderDispatcher();
@@ -280,6 +282,9 @@ public final class AvatarImpostors {
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
+            // the private dispatcher's vertex buffers are pooled per frame: without endFrame they are never recycled,
+            // and every tile render allocated new GPU buffers (leaked ~30 GB in a 100-avatar test, then device lost)
+            if (renders > 0) buffers.endFrame();
         }
         statRenders += renders;
     }
