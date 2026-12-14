@@ -31,11 +31,11 @@ import java.util.Map;
  * Quasium mob-mesh-1: mobs in the main view are built once per game tick and drawn from a copy on the GPU in between.
  *
  * <p>Vanilla rebuilds every mob's triangles every frame (pose the model, walk its parts, write every vertex) though a
- * mob only changes 20 times a second. Here, when a mob has ticked since its last build, its renderer runs into a
+ * mob only changes 20 times a second. Here, when a mob is due (near: 120/s or 60/s by distance; far: when it has ticked), its renderer runs into a
  * private queue and a private feature pass whose vertex writes are caught per render type
  * ({@code RenderTypeFeatureRendererRecordMixin}); those vertices go into GPU buffers kept with the mob. Every other
  * frame the mob is one {@link MobMeshRenderer} submit: the same buffers, moved by how far the mob and camera moved
- * since the build (pose delta), so movement stays smooth and animation steps at the tick rate.</p>
+ * since the build (pose delta), so movement stays smooth; far mobs animate at the tick rate.</p>
  *
  * <p>Only what can be kept exactly: living, non-player mobs without a name tag, leash or outline, whose every part is
  * opaque/cutout quads written through the render-type renderers. Anything else (glints, translucent layers, eyes,
@@ -119,6 +119,14 @@ public final class MobMeshes {
         return ((long) state.lightCoords << 32) ^ (state.outlineColor * 31L);
     }
 
+    /** Nanoseconds between rebuilds by distance; 0 = once per game tick. */
+    private static long rebuildInterval(Entity e) {
+        double d2 = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().distanceToSqr(e);
+        if (d2 <= 32 * 32) return 8_333_333L;
+        if (d2 <= 64 * 64) return 16_666_667L;
+        return 0L;
+    }
+
     private static boolean eligible(EntityRenderState state, Entity e) {
         if (!(state instanceof LivingEntityRenderState)) return false;
         if (state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState) return false; // players (Figura)
@@ -148,7 +156,12 @@ public final class MobMeshes {
         long k = key(state);
         Matrix4f current = pose.last().pose();
         try {
-            if (!(m.ok && m.tick == tick && m.level == e.level() && m.key == k && now - m.builtNs < 60_000_000L)) {
+            // Vanilla smooths limb swing and head/body turning between ticks, so a mob rebuilt only when it ticks
+            // animates at 20 fps. Near mobs are rebuilt by time instead (120/s within 32 blocks, 60/s to 64);
+            // farther ones keep the tick rate, where the steps are too small to see.
+            long rate = rebuildInterval(e);
+            boolean fresh = rate > 0 ? now - m.builtNs < rate : m.tick == tick;
+            if (!(m.ok && fresh && m.level == e.level() && m.key == k && now - m.builtNs < 60_000_000L)) {
                 if (!record(m, pose, renderInto)) {
                     m.ok = false;
                     m.refusedUntilTick = tick + 40;
