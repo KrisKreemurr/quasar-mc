@@ -120,7 +120,11 @@ $sources = @(
     # FerriteCore fork (MIT, malte0811): memory savings for block states and models.
     @{ Repo = "KrisKreemurr/quasar-ferritecore"; Branch = $Branch;      Artifact = "quasar-ferritecore-$Mc"; Workflow = "build.yaml";
        Take = @("ferritecore-*-neoforge.jar");
-       Remove = @("ferritecore*.jar", "FerriteCore*.jar") }
+       Remove = @("ferritecore*.jar", "FerriteCore*.jar") },
+    # FrameGen fork (LGPL-3.0, Screamix): depth-reprojection frame generation, ported to Vulkan/26.4. F9 toggles.
+    @{ Repo = "KrisKreemurr/quasar-framegen"; Branch = $Branch;         Artifact = "quasar-framegen-neoforge";
+       Take = @("framegen-*-neoforge-$Mc.jar");
+       Remove = @("framegen*.jar", "FrameGen*.jar") }
 )
 
 $temp = Join-Path $env:TEMP "quasar-mods-update"
