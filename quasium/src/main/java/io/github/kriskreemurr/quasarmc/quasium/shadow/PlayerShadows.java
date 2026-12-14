@@ -372,7 +372,9 @@ public final class PlayerShadows {
                 if ((player ? p.distanceToSqr(cam) : p.getBoundingBox().distanceToSqr(cam)) > r2) continue;
                 // without block shadows a player in shade would cast onto shaded ground; with them, the shadows merge
                 if (!blockOn && !seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
-                EntityRenderState state = player ? extract(mc, erd, p, partialTick) : tickState(erd, p, partialTick, level);
+                // near casters get their pose every redraw (like the main view), so legs and turning match the mob
+                // on screen; the per-tick pose cache stays for the far entity map only
+                EntityRenderState state = player ? extract(mc, erd, p, partialTick) : extractNear(erd, p, partialTick);
                 if (state == null) continue;
                 stripForShadowMap(state);
                 // move the caster (in the shadow map only) to the nearest receiver pixel on the ground grid: the shadow then
@@ -1400,9 +1402,9 @@ public final class PlayerShadows {
 
     /** no name tag and no round blob shadow in the shadow map (both would cast a shadow) */
     // --- entity shadows (entity-shadows-1) ---------------------------------------------------------------------------
-    // Mobs, vehicles and Create contraptions (trains) cast sun shadows too. Their pose is worked out once per game
+    // Mobs, vehicles and Create contraptions (trains) cast sun shadows too. In the far entity map their pose is worked out once per game
     // tick (20/s, like the game's own animation), and only their position follows every frame, so a moving train's
-    // shadow glides with it. Only within the player map's reach (CASTER_RADIUS around you).
+    // shadow glides with it. Near casters (player map) use extractNear every redraw instead.
     private static final class Held {
         EntityRenderState state;
         int tick;
@@ -1427,6 +1429,14 @@ public final class PlayerShadows {
             }
         }
         return contraptionClass != null && contraptionClass.isInstance(e);
+    }
+
+    private static EntityRenderState extractNear(EntityRenderDispatcher erd, Entity e, float partialTick) {
+        try {
+            return erd.extractEntity(e, partialTick);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static EntityRenderState tickState(EntityRenderDispatcher erd, Entity e, float partialTick, ClientLevel level) {
