@@ -45,8 +45,10 @@ import java.util.OptionalDouble;
  * camera's direction (orthographic, so a card facing the camera can show it), lit as in the world. Refreshed by
  * distance (15/s to 32 blocks, 7.5/s to 64, 4/s beyond) or sooner when the view angle has turned more than ~10°.
  *
- * <p>Stage 1 only fills the atlas (F3 shows what it does); the cards are not drawn yet, so the full avatars still are.
- * Stage 2 draws the cards instead of those avatars, stage 4 casts their shadows from the tiles.</p>
+ * <p>Stage 2 (impostor-cards-1): in the main view those players are one quad textured from their tile
+ * ({@link #submitCard}, via {@code ImpostorSubmitMixin}), facing the direction the tile was rendered from. The tile
+ * already holds the world lighting, so the card is drawn full-bright. Stage 4 will cast their shadows from the tiles;
+ * until then the shadow pass still draws those players in full.</p>
  *
  * <p>Runs inside the player shadow pass ({@code PlayerShadows.render}), with Figura's extra-pass flag on: avatars are
  * built through their shadow cache (no script events, no extra jiggle steps).</p>
@@ -83,11 +85,55 @@ public final class AvatarImpostors {
     private static final java.util.Set<Integer> impostorIds = new java.util.HashSet<>();
 
     // F3
-    private static int statCards, statPlayers, statRenders;
+    private static int statCards, statPlayers, statRenders, statDrawn;
     private static long statNs, windowStart;
     private static String line = "Impostors: off";
 
-    /** whether this entity is shown as a card this frame (stage 2 reads this) */
+    public static final net.minecraft.resources.Identifier ATLAS_ID =
+            net.minecraft.resources.Identifier.fromNamespaceAndPath(Quasium.MODID, "avatar_impostors");
+    private static final int FULL_BRIGHT = 0xF000F0;
+
+    /**
+     * Main view: if entity {@code id} is a card, submits its quad (at the dispatcher's camera-relative x, y, z) and
+     * returns true; the caller then skips the full model.
+     */
+    public static boolean submitCard(int id, CameraRenderState camera, double x, double y, double z, PoseStack pose,
+                                     net.minecraft.client.renderer.SubmitNodeCollector out) {
+        if (failed || atlas == null || !impostorIds.contains(id)) return false;
+        Tile t = TILES.get(id);
+        if (t == null || !t.valid) return false;
+        try {
+            Vector3f dir = t.dir;
+            Vector3f up0 = Math.abs(dir.y) > 0.98f ? new Vector3f(0, 0, 1) : new Vector3f(0, 1, 0);
+            Vector3f right = new Vector3f(dir).cross(up0).normalize();
+            Vector3f up = new Vector3f(right).cross(dir).normalize();
+            float h = t.halfSize;
+            float cx = (float) x, cy = (float) (y + t.centerY), cz = (float) z;
+            float u0 = t.x() / (float) ATLAS, u1 = (t.x() + TILE) / (float) ATLAS;
+            float v0 = t.y() / (float) ATLAS, v1 = (t.y() + TILE) / (float) ATLAS;
+            out.submitCustomGeometry(pose, net.minecraft.client.renderer.rendertype.RenderTypes.text(ATLAS_ID), (p, vc) -> {
+                // tile v0 = the bottom of the orthographic view (GL convention), so v follows "up"
+                corner(vc, p, cx, cy, cz, right, up, -h, -h, u0, v0);
+                corner(vc, p, cx, cy, cz, right, up, h, -h, u1, v0);
+                corner(vc, p, cx, cy, cz, right, up, h, h, u1, v1);
+                corner(vc, p, cx, cy, cz, right, up, -h, h, u0, v1);
+            });
+            statDrawn++;
+            return true;
+        } catch (Throwable t2) {
+            failed = true;
+            Quasium.LOGGER.error("[Quasium] avatar impostor cards failed; turned off until restart", t2);
+            return false;
+        }
+    }
+
+    private static void corner(com.mojang.blaze3d.vertex.VertexConsumer vc, PoseStack.Pose p, float cx, float cy, float cz,
+                               Vector3f right, Vector3f up, float sx, float sy, float u, float v) {
+        vc.addVertex(p, cx + right.x * sx + up.x * sy, cy + right.y * sx + up.y * sy, cz + right.z * sx + up.z * sy)
+                .setColor(255, 255, 255, 255).setUv(u, v).setLight(FULL_BRIGHT);
+    }
+
+    /** whether this entity is shown as a card this frame */
     public static boolean isImpostor(Entity e) {
         return impostorIds.contains(e.getId());
     }
@@ -263,6 +309,13 @@ public final class AvatarImpostors {
         tileDepth = device.createTexture("quasium_avatar_impostor_tile_depth", usage, GpuFormat.D32_FLOAT, TILE, TILE, 1, 1);
         tileDepthView = device.createTextureView(tileDepth);
         RenderSystem.getDevice().createCommandEncoder().clearColorTexture(atlas, new Vector4f(0f, 0f, 0f, 0f));
+        // the cards' render type finds the atlas by id
+        com.mojang.renderpearl.api.textures.GpuSampler sampler = device.createSampler(
+                com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE, com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE,
+                com.mojang.renderpearl.api.textures.FilterMode.LINEAR, com.mojang.renderpearl.api.textures.FilterMode.LINEAR, 1, OptionalDouble.empty());
+        Minecraft.getInstance().getTextureManager().registerProvider(ATLAS_ID,
+                new net.minecraft.client.renderer.texture.ExternalTextureProvider(
+                        new net.minecraft.client.renderer.texture.TextureResources(atlas, atlasView, sampler)));
     }
 
     private static void stats() {
@@ -274,10 +327,12 @@ public final class AvatarImpostors {
         line = failed ? "Impostors: FAILED (see log)"
                 : !QuasiumConfig.avatarImpostors ? "Impostors: off (avatarImpostors=false)"
                 : String.format(Locale.ROOT,
-                        "Impostors (stage 1, atlas only): %d of %d players as cards (max full %d), %.0f refreshes/s, %d/%d tiles, %.3f ms/frame CPU",
-                        statCards, statPlayers, QuasiumConfig.maxFullAvatars, statRenders / s, TILES.size(), GRID * GRID,
+                        "Impostors: %d of %d players as cards (max full %d), %.0f cards drawn/frame, %.0f refreshes/s, %d/%d tiles, %.3f ms/frame CPU",
+                        statCards, statPlayers, QuasiumConfig.maxFullAvatars, statDrawn / (double) Math.max(1, frameCount),
+                        statRenders / s, TILES.size(), GRID * GRID,
                         statNs / 1e6 / Math.max(1, frameCount));
         statRenders = 0;
+        statDrawn = 0;
         statNs = 0;
         frameCount = 0;
         windowStart = now;
