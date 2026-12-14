@@ -44,8 +44,6 @@ public final class QuasiumConfig {
     public static volatile boolean blockShadows = true;
     /** Entity shadows: mobs, vehicles and Create contraptions (trains) cast sun shadows near you. */
     public static volatile boolean entityShadows = true;
-    /** Other players (Figura avatars) casting a real shadow, nearest first; the rest keep the round blob. */
-    public static volatile int maxAvatarShadows = 8;
     /** Particles hidden behind terrain aren't drawn (config file only: particleCulling=false turns it off). */
     public static volatile boolean particleCulling = true;
     /** Mobs built once per game tick and drawn from a GPU copy in between (config file: mobMeshes=false turns it off). */
@@ -113,7 +111,6 @@ public final class QuasiumConfig {
             playerShadows = !(ps.equals("false") || ps.equals("0"));
             blockShadows = Boolean.parseBoolean(p.getProperty("blockShadows", "true"));
             entityShadows = Boolean.parseBoolean(p.getProperty("entityShadows", "true"));
-            try { maxAvatarShadows = Integer.parseInt(p.getProperty("maxAvatarShadows", "8").trim()); } catch (NumberFormatException ignored) { maxAvatarShadows = 8; }
             particleCulling = Boolean.parseBoolean(p.getProperty("particleCulling", "true"));
             mobMeshes = Boolean.parseBoolean(p.getProperty("mobMeshes", "true"));
             shadowDistance = Integer.parseInt(p.getProperty("shadowDistance", "8"));
@@ -152,7 +149,6 @@ public final class QuasiumConfig {
         p.setProperty("entityShadows", Boolean.toString(entityShadows));
         p.setProperty("particleCulling", Boolean.toString(particleCulling));
         p.setProperty("mobMeshes", Boolean.toString(mobMeshes));
-        p.setProperty("maxAvatarShadows", Integer.toString(maxAvatarShadows));
         p.setProperty("shadowDistance", Integer.toString(shadowDistance));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("playersInShade", Boolean.toString(playersInShade));
