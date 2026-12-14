@@ -13,12 +13,19 @@ public final class FrameStats {
 
     private static final long[] times = new long[CAP];     // frame durations, nanos
     private static final long[] stamps = new long[CAP];    // when each frame ended
+    private static final long[] works = new long[CAP];     // frame duration minus waiting (FPS cap, present)
+    private static long waitAcc;                           // waiting so far in the current frame
     private static int head, count;
     private static long last;
     private static long lastReport;
-    private static String line1 = "Frames: measuring...", line2 = "";
+    private static String line1 = "Frames: measuring...", line2 = "", line3 = "";
 
     private FrameStats() {}
+
+    /** Render thread: time spent waiting (FPS cap sleep, present) in the current frame. */
+    public static void waited(long nanos) {
+        waitAcc += nanos;
+    }
 
     /** Called once per rendered frame. */
     public static void frame() {
@@ -29,11 +36,13 @@ public final class FrameStats {
             if (dt < 2_000_000_000L) { // ignore pauses (menus, loading)
                 times[head] = dt;
                 stamps[head] = now;
+                works[head] = Math.max(0, dt - waitAcc);
                 head = (head + 1) & (CAP - 1);
                 if (count < CAP) count++;
             }
         }
         last = now;
+        waitAcc = 0;
     }
 
     public static String line1() {
@@ -45,6 +54,10 @@ public final class FrameStats {
         return line2;
     }
 
+    public static String line3() {
+        return line3;
+    }
+
     private static void update() {
         long now = System.nanoTime();
         if (now - lastReport < 1_000_000_000L) return;
@@ -52,23 +65,46 @@ public final class FrameStats {
         int n = 0;
         long total = 0;
         long[] window = new long[count];
+        long workTotal = 0, workMax = 0;
         for (int i = 0; i < count; i++) {
             int idx = (head - 1 - i) & (CAP - 1);
             if (now - stamps[idx] > WINDOW_NANOS) break;
             window[n++] = times[idx];
             total += times[idx];
+            workTotal += works[idx];
+            workMax = Math.max(workMax, works[idx]);
         }
         if (n < 10) {
             line1 = "Frames: measuring...";
             line2 = "";
+            line3 = "";
             return;
         }
         window = Arrays.copyOf(window, n);
         Arrays.sort(window); // ascending: slowest frames at the end
         double avgMs = total / 1e6 / n;
         line1 = String.format("Frames (last 5 s): %.0f FPS avg (%.3f ms), %d frames", 1000.0 / avgMs, avgMs, n);
+        double workMs = workTotal / 1e6 / n;
+        // budget: the screen's refresh (what a cap at refresh gives each frame), else the frame time itself
+        int hz = refreshRate();
+        if (hz > 0) {
+            double budget = 1000.0 / hz;
+            line3 = String.format("Work: %.3f ms avg, %.2f ms worst (%.0f%% of the %.2f ms budget at %d Hz; waiting excluded)",
+                    workMs, workMax / 1e6, 100 * workMs / budget, budget, hz);
+        } else {
+            line3 = String.format("Work: %.3f ms avg, %.2f ms worst (waiting excluded)", workMs, workMax / 1e6);
+        }
         line2 = String.format("Lows: 1%% %.0f FPS, 0.1%% %.0f FPS, worst frame %.2f ms",
                 1000.0 / worstAvgMs(window, 0.01), 1000.0 / worstAvgMs(window, 0.001), window[n - 1] / 1e6);
+    }
+
+    private static int refreshRate() {
+        try {
+            var mode = net.minecraft.client.Minecraft.getInstance().getWindow().getActiveVideoMode();
+            return mode == null ? 0 : (int) Math.round(mode.getRefreshRate());
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     /** Average time (ms) of the slowest {@code fraction} of frames (at least one frame). */

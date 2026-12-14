@@ -18,6 +18,8 @@ public class QuasiumDebugEntry implements DebugScreenEntry {
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.FrameStats.line1());
         String lows = io.github.kriskreemurr.quasarmc.quasium.FrameStats.line2();
         if (!lows.isEmpty()) displayer.addToGroup(GROUP, lows);
+        String work = io.github.kriskreemurr.quasarmc.quasium.FrameStats.line3();
+        if (!work.isEmpty()) displayer.addToGroup(GROUP, work);
         displayer.addToGroup(GROUP, EntityLod.f3Line());
         displayer.addToGroup(GROUP, MobMeshes.f3Line());
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.light.RoundLight.f3Line());
