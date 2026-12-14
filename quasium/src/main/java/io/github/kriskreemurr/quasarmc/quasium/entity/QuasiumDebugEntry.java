@@ -28,6 +28,7 @@ public class QuasiumDebugEntry implements DebugScreenEntry {
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.light.LightColorHooks.f3Line());
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.light.DynamicLights.f3Line());
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.f3Line());
+        displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.shadow.AvatarImpostors.f3Line());
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.particle.ParticleCulling.f3Line());
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.framegen.FrameGen.f3Line());
         String portals = portalLine();

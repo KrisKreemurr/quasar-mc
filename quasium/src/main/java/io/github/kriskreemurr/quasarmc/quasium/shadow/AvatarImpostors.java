@@ -1,0 +1,287 @@
+package io.github.kriskreemurr.quasarmc.quasium.shadow;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import io.github.kriskreemurr.quasarmc.quasium.Quasium;
+import io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.lwjgl.system.MemoryStack;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+
+/**
+ * Quasium avatar impostors, stage 1 (impostor-atlas-1): players that won't be drawn in full - past 16 blocks, or past
+ * the nearest {@link QuasiumConfig#maxFullAvatars} - are rendered into a tile of one shared atlas, as seen from the
+ * camera's direction (orthographic, so a card facing the camera can show it), lit as in the world. Refreshed by
+ * distance (15/s to 32 blocks, 7.5/s to 64, 4/s beyond) or sooner when the view angle has turned more than ~10°.
+ *
+ * <p>Stage 1 only fills the atlas (F3 shows what it does); the cards are not drawn yet, so the full avatars still are.
+ * Stage 2 draws the cards instead of those avatars, stage 4 casts their shadows from the tiles.</p>
+ *
+ * <p>Runs inside the player shadow pass ({@code PlayerShadows.render}), with Figura's extra-pass flag on: avatars are
+ * built through their shadow cache (no script events, no extra jiggle steps).</p>
+ */
+public final class AvatarImpostors {
+    private AvatarImpostors() {}
+
+    static final int TILE = 128;
+    static final int GRID = 16;                 // 16 x 16 tiles
+    static final int ATLAS = TILE * GRID;       // 2048
+    private static final double FULL_RADIUS = 16.0;
+    private static final int MAX_RENDERS_PER_FRAME = 8;
+    private static final double ANGLE_COS = Math.cos(Math.toRadians(10));
+
+    static final class Tile {
+        final int index;
+        long renderedNs;
+        Vector3f dir = new Vector3f();          // camera -> avatar direction it was rendered from
+        float halfSize;                         // half the card's width/height in blocks
+        double centerY;                         // card centre height above the entity's feet
+        boolean valid;
+        Tile(int index) { this.index = index; }
+        int x() { return (index % GRID) * TILE; }
+        int y() { return (index / GRID) * TILE; }
+    }
+
+    private static final Map<Integer, Tile> TILES = new HashMap<>();
+    private static final ArrayDeque<Integer> FREE = new ArrayDeque<>();
+    static { for (int i = 0; i < GRID * GRID; i++) FREE.add(i); }
+    private static GpuTexture atlas, tileColor, tileDepth;
+    private static GpuTextureView atlasView, tileColorView, tileDepthView;
+    private static FeatureRenderDispatcher dispatcher;
+    private static boolean failed;
+    private static final java.util.Set<Integer> impostorIds = new java.util.HashSet<>();
+
+    // F3
+    private static int statCards, statPlayers, statRenders;
+    private static long statNs, windowStart;
+    private static String line = "Impostors: off";
+
+    /** whether this entity is shown as a card this frame (stage 2 reads this) */
+    public static boolean isImpostor(Entity e) {
+        return impostorIds.contains(e.getId());
+    }
+
+    public static String f3Line() {
+        return line;
+    }
+
+    /** Once per frame, from the player shadow pass. */
+    static void update(CameraRenderState main) {
+        long t0 = System.nanoTime();
+        frameCount++;
+        impostorIds.clear();
+        try {
+            if (!failed && QuasiumConfig.avatarImpostors) updateInner(main);
+        } catch (Throwable t) {
+            failed = true;
+            impostorIds.clear();
+            Quasium.LOGGER.error("[Quasium] avatar impostors failed; turned off until restart", t);
+        }
+        statNs += System.nanoTime() - t0;
+        stats();
+    }
+
+    private static void updateInner(CameraRenderState main) {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null || main == null || !main.initialized || main.pos == null) return;
+        Vec3 cam = main.pos;
+        Entity self = mc.getCameraEntity();
+
+        // who is a card: everyone but the nearest maxFullAvatars within 16 blocks (you are never a card)
+        List<Player> others = new ArrayList<>();
+        for (Player p : level.players()) {
+            if (p == self || p.isRemoved() || p.isSpectator() || p.isInvisible()) continue;
+            others.add(p);
+        }
+        statPlayers = others.size();
+        others.sort(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(cam)));
+        int full = 0;
+        List<Player> cards = new ArrayList<>();
+        for (Player p : others) {
+            if (full < QuasiumConfig.maxFullAvatars && p.distanceToSqr(cam) <= FULL_RADIUS * FULL_RADIUS) {
+                full++;
+                continue;
+            }
+            cards.add(p);
+        }
+
+        // release tiles of players that are no longer cards
+        java.util.Set<Integer> keep = new java.util.HashSet<>();
+        for (Player p : cards) keep.add(p.getId());
+        TILES.entrySet().removeIf(en -> {
+            if (keep.contains(en.getKey())) return false;
+            FREE.add(en.getValue().index);
+            return true;
+        });
+        statCards = cards.size();
+        if (cards.isEmpty()) return;
+
+        GpuDevice device = RenderSystem.getDevice();
+        CommandEncoder encoder = device.createCommandEncoder();
+        ensureTargets(device);
+        if (dispatcher == null) {
+            dispatcher = new FeatureRenderDispatcher(new RenderBuffers(1), mc.getModelManager(), mc.getAtlasManager(),
+                    mc.font, mc.gameRenderer.gameRenderState());
+        }
+        EntityRenderDispatcher erd = mc.getEntityRenderDispatcher();
+        float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        long now = System.nanoTime();
+
+        // pick the tiles that are due, most overdue first
+        List<Object[]> due = new ArrayList<>();
+        for (Player p : cards) {
+            Tile t = TILES.get(p.getId());
+            if (t == null) {
+                Integer free = FREE.poll();
+                if (free == null) continue; // atlas full: stays a full avatar
+                t = new Tile(free);
+                TILES.put(p.getId(), t);
+            }
+            Vec3 mid = p.getPosition(partialTick).add(0, p.getBbHeight() * 0.5, 0);
+            Vector3f dir = new Vector3f((float) (mid.x - cam.x), (float) (mid.y - cam.y), (float) (mid.z - cam.z));
+            double dist = dir.length();
+            if (dist > 1e-3) dir.div((float) dist);
+            long interval = dist <= 32 ? 66_666_667L : dist <= 64 ? 133_333_333L : 250_000_000L;
+            long overdue = now - t.renderedNs - interval;
+            boolean turned = t.valid && t.dir.dot(dir) < ANGLE_COS;
+            if (t.valid) impostorIds.add(p.getId());
+            if (!t.valid || overdue >= 0 || turned) due.add(new Object[]{p, t, dir, !t.valid || turned ? Long.MAX_VALUE : overdue});
+        }
+        due.sort((a, b) -> Long.compare((Long) b[3], (Long) a[3]));
+
+        int renders = 0;
+        PoseStack pose = new PoseStack();
+        RenderSystem.backupProjectionMatrix();
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        try {
+            for (Object[] d : due) {
+                if (renders >= MAX_RENDERS_PER_FRAME) break;
+                Player p = (Player) d[0];
+                Tile t = (Tile) d[1];
+                Vector3f dir = (Vector3f) d[2];
+                if (render(erd, main, p, t, dir, partialTick, pose, modelView, encoder)) {
+                    renders++;
+                    t.renderedNs = now;
+                    t.dir.set(dir);
+                    t.valid = true;
+                    impostorIds.add(p.getId());
+                }
+            }
+        } finally {
+            modelView.popMatrix();
+            RenderSystem.restoreProjectionMatrix();
+        }
+        statRenders += renders;
+    }
+
+    private static boolean render(EntityRenderDispatcher erd, CameraRenderState main, Player p, Tile t, Vector3f dir,
+                                  float partialTick, PoseStack pose, Matrix4fStack modelView, CommandEncoder encoder) {
+        EntityRenderState state = erd.extractEntity(p, partialTick);
+        if (state == null) return false;
+        PlayerShadows.stripForShadowMap(state);
+        // the card covers the hitbox plus room for avatar parts sticking out (hair, tails, wings, held items)
+        float h = p.getBbHeight();
+        float half = Math.max(h, p.getBbWidth()) * 0.75f + 0.25f;
+        double centerY = h * 0.5;
+        Vec3 mid = new Vec3(state.x, state.y + centerY, state.z);
+        float back = 16f;
+        Vec3 camPos = mid.subtract(dir.x * back, dir.y * back, dir.z * back);
+        // up stays world-up unless looking almost straight up/down at the avatar
+        Vector3f up = Math.abs(dir.y) > 0.98f ? new Vector3f(0, 0, 1) : new Vector3f(0, 1, 0);
+        Matrix4f view = new Matrix4f().lookAlong(dir, up);
+        // reverse-Z orthographic, like the shadow maps (near/far swapped on purpose)
+        Matrix4f proj = new Matrix4f().setOrtho(-half, half, -half, half, back + half + 2f, back - half - 2f, true);
+        GpuBufferSlice projSlice;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer pb = stack.calloc(64);
+            proj.get(pb);
+            projSlice = encoder.transientMemory().uploadGpu(pb, 256, GpuBuffer.USAGE_UNIFORM);
+        }
+        RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
+        modelView.set(view);
+        CameraRenderState cardCam = PlayerShadows.sunCamera(main, camPos, view, proj);
+        SubmitNodeStorage storage = new SubmitNodeStorage();
+        erd.submit(state, cardCam, state.x - camPos.x, state.y - camPos.y, state.z - camPos.z, pose, storage);
+        encoder.clearColorAndDepthTextures(tileColor, new Vector4f(0f, 0f, 0f, 0f), tileDepth, 0.0);
+        FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
+        try (RenderPass pass = encoder.createRenderPass(() -> "Quasium avatar impostor",
+                io.github.kriskreemurr.quasarmc.core.render.PassLayouts.of(tileColorView, tileDepthView), tileColorView,
+                Optional.empty(), tileDepthView, OptionalDouble.empty())) {
+            RenderSystem.bindDefaultUniforms(pass);
+            frame.executeSolid(pass);
+            frame.executeTranslucent(pass);
+        } finally {
+            frame.close();
+        }
+        encoder.copyTextureToTexture(tileColor, atlas, 0, t.x(), t.y(), 0, 0, TILE, TILE);
+        t.halfSize = half;
+        t.centerY = centerY;
+        return true;
+    }
+
+    private static void ensureTargets(GpuDevice device) {
+        if (atlas != null) return;
+        int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST
+                | GpuTexture.USAGE_COPY_SRC;
+        atlas = device.createTexture("quasium_avatar_impostor_atlas", usage, GpuFormat.RGBA8_UNORM, ATLAS, ATLAS, 1, 1);
+        atlasView = device.createTextureView(atlas);
+        tileColor = device.createTexture("quasium_avatar_impostor_tile", usage, GpuFormat.RGBA8_UNORM, TILE, TILE, 1, 1);
+        tileColorView = device.createTextureView(tileColor);
+        tileDepth = device.createTexture("quasium_avatar_impostor_tile_depth", usage, GpuFormat.D32_FLOAT, TILE, TILE, 1, 1);
+        tileDepthView = device.createTextureView(tileDepth);
+        RenderSystem.getDevice().createCommandEncoder().clearColorTexture(atlas, new Vector4f(0f, 0f, 0f, 0f));
+    }
+
+    private static void stats() {
+        long now = System.nanoTime();
+        if (windowStart == 0) windowStart = now;
+        long span = now - windowStart;
+        if (span < 1_000_000_000L) return;
+        double s = span / 1e9;
+        line = failed ? "Impostors: FAILED (see log)"
+                : !QuasiumConfig.avatarImpostors ? "Impostors: off (avatarImpostors=false)"
+                : String.format(Locale.ROOT,
+                        "Impostors (stage 1, atlas only): %d of %d players as cards (max full %d), %.0f refreshes/s, %d/%d tiles, %.3f ms/frame CPU",
+                        statCards, statPlayers, QuasiumConfig.maxFullAvatars, statRenders / s, TILES.size(), GRID * GRID,
+                        statNs / 1e6 / Math.max(1, frameCount));
+        statRenders = 0;
+        statNs = 0;
+        frameCount = 0;
+        windowStart = now;
+    }
+
+    private static int frameCount;
+}

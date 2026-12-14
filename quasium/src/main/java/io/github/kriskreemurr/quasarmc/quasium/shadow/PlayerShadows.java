@@ -228,6 +228,7 @@ public final class PlayerShadows {
             appliedThisFrame = false;
             casters = renderInner(main, withPlayerData);
             drew = casters > 0;
+            AvatarImpostors.update(main);
         } catch (Throwable t) {
             failed = true;
             Quasium.LOGGER.error("[Quasium] player shadows failed; turned off until restart", t);
@@ -907,7 +908,7 @@ public final class PlayerShadows {
         insetProj = proj;
     }
 
-    private static CameraRenderState sunCamera(CameraRenderState main, Vec3 sunPos, Matrix4f view, Matrix4f proj) {
+    static CameraRenderState sunCamera(CameraRenderState main, Vec3 sunPos, Matrix4f view, Matrix4f proj) {
         CameraRenderState sunCam = new CameraRenderState();
         sunCam.pos = sunPos;
         sunCam.blockPos = BlockPos.containing(sunPos);
@@ -1458,7 +1459,7 @@ public final class PlayerShadows {
         return h.state;
     }
 
-    private static void stripForShadowMap(EntityRenderState state) {
+    static void stripForShadowMap(EntityRenderState state) {
         lookFields();
         try {
             if (nameTagField != null) nameTagField.set(state, null);
