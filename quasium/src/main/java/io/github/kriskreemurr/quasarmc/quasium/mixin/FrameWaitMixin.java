@@ -16,14 +16,16 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(Minecraft.class)
 public class FrameWaitMixin {
-    @WrapOperation(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/FramerateLimiter;limitDisplayFPS(I)V"))
+    // require = 0: on NeoForge 26.4.0.25 this call is not found in runTick (0 targets) and a required hook
+    // stopped the game from starting. Without it the work time just includes the FPS cap's sleep.
+    @WrapOperation(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/FramerateLimiter;limitDisplayFPS(I)V"), require = 0)
     private void quasium$timeLimiter(int limit, Operation<Void> original) {
         long t = System.nanoTime();
         original.call(limit);
         FrameStats.waited(System.nanoTime() - t);
     }
 
-    @WrapOperation(method = "runTick", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuSurface;present()V"))
+    @WrapOperation(method = "runTick", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuSurface;present()V"), require = 0)
     private void quasium$timePresent(GpuSurface surface, Operation<Void> original) {
         long t = System.nanoTime();
         original.call(surface);
