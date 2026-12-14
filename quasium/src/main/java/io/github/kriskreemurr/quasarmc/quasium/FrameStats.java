@@ -23,6 +23,7 @@ public final class FrameStats {
     /** Called once per rendered frame. */
     public static void frame() {
         long now = System.nanoTime();
+        HitchLogger.frame(now, last == 0 ? 0 : now - last);
         if (last != 0) {
             long dt = now - last;
             if (dt < 2_000_000_000L) { // ignore pauses (menus, loading)

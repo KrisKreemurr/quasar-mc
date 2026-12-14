@@ -14,6 +14,8 @@ public final class QuasiumConfig {
     public static volatile boolean faceCulling = true;
     /** interior leaves (all six neighbours leaves or solid) block the view in the section visibility graph */
     public static volatile boolean leafOcclusion = true;
+    /** frames slower than this (ms) get logged with what the render thread was doing; 0 = off */
+    public static volatile int hitchLogMs = 50;
 
     /** Far entities rebuild their animation/pose fewer times per second. */
     public static volatile boolean entityLod = true;
@@ -96,6 +98,7 @@ public final class QuasiumConfig {
             p.load(r);
             faceCulling = Boolean.parseBoolean(p.getProperty("faceCulling", "true"));
             leafOcclusion = Boolean.parseBoolean(p.getProperty("leafOcclusion", "true"));
+            try { hitchLogMs = Integer.parseInt(p.getProperty("hitchLogMs", "50").trim()); } catch (NumberFormatException e) { hitchLogMs = 50; }
             entityLod = Boolean.parseBoolean(p.getProperty("entityLod", "true"));
             smoothEntityLight = Boolean.parseBoolean(p.getProperty("smoothEntityLight", "true"));
             roundLight = Boolean.parseBoolean(p.getProperty("roundLight", "true"));
@@ -133,6 +136,7 @@ public final class QuasiumConfig {
         Properties p = new Properties();
         p.setProperty("faceCulling", Boolean.toString(faceCulling));
         p.setProperty("leafOcclusion", Boolean.toString(leafOcclusion));
+        p.setProperty("hitchLogMs", Integer.toString(hitchLogMs));
         p.setProperty("entityLod", Boolean.toString(entityLod));
         p.setProperty("smoothEntityLight", Boolean.toString(smoothEntityLight));
         p.setProperty("roundLight", Boolean.toString(roundLight));
