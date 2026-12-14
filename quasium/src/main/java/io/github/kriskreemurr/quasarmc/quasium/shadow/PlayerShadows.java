@@ -373,6 +373,12 @@ public final class PlayerShadows {
                 if ((player ? p.distanceToSqr(cam) : p.getBoundingBox().distanceToSqr(cam)) > r2) continue;
                 // without block shadows a player in shade would cast onto shaded ground; with them, the shadows merge
                 if (!blockOn && !seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
+                // impostor-shadows-1: a player shown as a card casts its card's silhouette, not a full avatar build
+                if (player && AvatarImpostors.submitShadowCard(p, partialTick, sunPos, sunX, sunY, pose, storage)) {
+                    castingNext.add(p.getId());
+                    casters++;
+                    continue;
+                }
                 EntityRenderState state = player ? extract(mc, erd, p, partialTick) : tickState(erd, p, partialTick, level);
                 if (state == null) continue;
                 stripForShadowMap(state);
@@ -945,6 +951,8 @@ public final class PlayerShadows {
         int n = 0;
         for (Entity p : level.players()) {
             if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r * r) continue;
+            // a card player's body isn't drawn: no data to write (and no full avatar build for it)
+            if (AvatarImpostors.isImpostor(p)) continue;
             // only players actually on screen: the data is only read where they are visible
             if (!onScreen(erd, p, main, cam, partialTick)) continue;
             EntityRenderState state = erd.extractEntity(p, partialTick);

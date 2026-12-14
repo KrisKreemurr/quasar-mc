@@ -85,7 +85,7 @@ public final class AvatarImpostors {
     private static final java.util.Set<Integer> impostorIds = new java.util.HashSet<>();
 
     // F3
-    private static int statCards, statPlayers, statRenders, statDrawn;
+    private static int statCards, statPlayers, statRenders, statDrawn, statShadowCards;
     private static long statNs, windowStart;
     private static String line = "Impostors: off";
 
@@ -131,6 +131,37 @@ public final class AvatarImpostors {
                                Vector3f right, Vector3f up, float sx, float sy, float u, float v) {
         vc.addVertex(p, cx + right.x * sx + up.x * sy, cy + right.y * sx + up.y * sy, cz + right.z * sx + up.z * sy)
                 .setColor(255, 255, 255, 255).setUv(u, v).setLight(FULL_BRIGHT);
+    }
+
+    /**
+     * Player shadow map: a card player casts its tile's silhouette, on a card facing the sun, standing where the
+     * avatar stands. The card is as tall as the avatar looks from the sun (foreshortened as the sun climbs; kept at
+     * least a third so a noon shadow is a small patch, not nothing). @return false = not a card, draw it in full
+     */
+    static boolean submitShadowCard(Entity p, float partialTick, Vec3 sunPos, double sunX, double sunY, PoseStack pose,
+                                    net.minecraft.client.renderer.SubmitNodeCollector out) {
+        if (failed || atlas == null || !impostorIds.contains(p.getId())) return false;
+        Tile t = TILES.get(p.getId());
+        if (t == null || !t.valid) return false;
+        Vec3 pos = p.getPosition(partialTick);
+        float cx = (float) (pos.x - sunPos.x), cy = (float) (pos.y + t.centerY - sunPos.y), cz = (float) (pos.z - sunPos.z);
+        // world-up projected onto the plane facing the sun (sun direction is (sunX, sunY, 0))
+        Vector3f up = new Vector3f((float) (-sunX * sunY), (float) (1 - sunY * sunY), 0f);
+        float len = up.length();
+        if (len < 1e-3f) up.set(1f, 0f, 0f); else up.div(len);
+        up.mul(Math.max(len, 0.35f));
+        Vector3f right = new Vector3f(0f, 0f, 1f);
+        float h = t.halfSize;
+        float u0 = t.x() / (float) ATLAS, u1 = (t.x() + TILE) / (float) ATLAS;
+        float v0 = t.y() / (float) ATLAS, v1 = (t.y() + TILE) / (float) ATLAS;
+        out.submitCustomGeometry(pose, net.minecraft.client.renderer.rendertype.RenderTypes.text(ATLAS_ID), (pp, vc) -> {
+            corner(vc, pp, cx, cy, cz, right, up, -h, -h, u0, v0);
+            corner(vc, pp, cx, cy, cz, right, up, h, -h, u1, v0);
+            corner(vc, pp, cx, cy, cz, right, up, h, h, u1, v1);
+            corner(vc, pp, cx, cy, cz, right, up, -h, h, u0, v1);
+        });
+        statShadowCards++;
+        return true;
     }
 
     /** whether this entity is shown as a card this frame */
@@ -327,12 +358,14 @@ public final class AvatarImpostors {
         line = failed ? "Impostors: FAILED (see log)"
                 : !QuasiumConfig.avatarImpostors ? "Impostors: off (avatarImpostors=false)"
                 : String.format(Locale.ROOT,
-                        "Impostors: %d of %d players as cards (max full %d), %.0f cards drawn/frame, %.0f refreshes/s, %d/%d tiles, %.3f ms/frame CPU",
+                        "Impostors: %d of %d players as cards (max full %d), %.0f cards drawn/frame, %.0f card shadows/frame, %.0f refreshes/s, %d/%d tiles, %.3f ms/frame CPU",
                         statCards, statPlayers, QuasiumConfig.maxFullAvatars, statDrawn / (double) Math.max(1, frameCount),
+                        statShadowCards / (double) Math.max(1, frameCount),
                         statRenders / s, TILES.size(), GRID * GRID,
                         statNs / 1e6 / Math.max(1, frameCount));
         statRenders = 0;
         statDrawn = 0;
+        statShadowCards = 0;
         statNs = 0;
         frameCount = 0;
         windowStart = now;
