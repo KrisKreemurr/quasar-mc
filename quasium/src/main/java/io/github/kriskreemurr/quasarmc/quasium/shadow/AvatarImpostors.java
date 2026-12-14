@@ -43,7 +43,8 @@ import java.util.OptionalDouble;
  * Quasium avatar impostors, stage 1 (impostor-atlas-1): players that won't be drawn in full - past 16 blocks, or past
  * the nearest {@link QuasiumConfig#maxFullAvatars} - are rendered into a tile of one shared atlas, as seen from the
  * camera's direction (orthographic, so a card facing the camera can show it), lit as in the world. Refreshed by
- * distance (15/s to 32 blocks, 7.5/s to 64, 4/s beyond) or sooner when the view angle has turned more than ~10°.
+ * distance (10/s to 32 blocks, 4/s to 64, 1/s beyond: far avatars are moving still frames; idle ones at most 2/s) or
+ * sooner when the view has turned more than 10/15/30 degrees (by distance).
  *
  * <p>Stage 2 (impostor-cards-1): in the main view those players are one quad textured from their tile
  * ({@link #submitCard}, via {@code ImpostorSubmitMixin}), facing the direction the tile was rendered from. The tile
@@ -62,6 +63,8 @@ public final class AvatarImpostors {
     private static final double FULL_RADIUS = 16.0;
     private static final int MAX_RENDERS_PER_FRAME = 8;
     private static final double ANGLE_COS = Math.cos(Math.toRadians(10));
+    private static final double ANGLE_COS_MID = Math.cos(Math.toRadians(15));
+    private static final double ANGLE_COS_FAR = Math.cos(Math.toRadians(30));
 
     static final class Tile {
         final int index;
@@ -70,6 +73,8 @@ public final class AvatarImpostors {
         float halfSize;                         // half the card's width/height in blocks
         double centerY;                         // card centre height above the entity's feet
         boolean valid;
+        double px, py, pz;                      // the player's position and body turn when rendered (idle test)
+        float yaw;
         Tile(int index) { this.index = index; }
         int x() { return (index % GRID) * TILE; }
         int y() { return (index / GRID) * TILE; }
@@ -252,9 +257,18 @@ public final class AvatarImpostors {
             Vector3f dir = new Vector3f((float) (mid.x - cam.x), (float) (mid.y - cam.y), (float) (mid.z - cam.z));
             double dist = dir.length();
             if (dist > 1e-3) dir.div((float) dist);
-            long interval = dist <= 32 ? 66_666_667L : dist <= 64 ? 133_333_333L : 250_000_000L;
+            // impostor-tiers-2 (user: the farthest avatars are moving still frames): the card follows the player every
+            // frame; only its picture refreshes - 10/s to 32 blocks, 4/s to 64, once a second beyond. A player that
+            // hasn't moved or turned since its last picture refreshes at most twice a second (idle). The view may turn
+            // further before a fresh picture is forced the farther away it is (10, 15, 30 degrees).
+            Vec3 pos = p.getPosition(partialTick);
+            boolean idle = t.valid && Math.abs(pos.x - t.px) < 0.01 && Math.abs(pos.y - t.py) < 0.01
+                    && Math.abs(pos.z - t.pz) < 0.01 && Math.abs(net.minecraft.util.Mth.wrapDegrees(p.getYRot() - t.yaw)) < 2f;
+            long interval = dist <= 32 ? 100_000_000L : dist <= 64 ? 250_000_000L : 1_000_000_000L;
+            if (idle) interval = Math.max(interval, 500_000_000L);
+            double turnCos = dist <= 32 ? ANGLE_COS : dist <= 64 ? ANGLE_COS_MID : ANGLE_COS_FAR;
             long overdue = now - t.renderedNs - interval;
-            boolean turned = t.valid && t.dir.dot(dir) < ANGLE_COS;
+            boolean turned = t.valid && t.dir.dot(dir) < turnCos;
             if (t.valid) impostorIds.add(p.getId());
             if (!t.valid || overdue >= 0 || turned) due.add(new Object[]{p, t, dir, !t.valid || turned ? Long.MAX_VALUE : overdue});
         }
@@ -276,6 +290,11 @@ public final class AvatarImpostors {
                     t.renderedNs = now;
                     t.dir.set(dir);
                     t.valid = true;
+                    Vec3 rp = p.getPosition(partialTick);
+                    t.px = rp.x;
+                    t.py = rp.y;
+                    t.pz = rp.z;
+                    t.yaw = p.getYRot();
                     impostorIds.add(p.getId());
                 }
             }
