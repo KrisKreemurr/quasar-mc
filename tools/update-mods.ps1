@@ -120,12 +120,15 @@ $sources = @(
     # FerriteCore fork (MIT, malte0811): memory savings for block states and models.
     @{ Repo = "KrisKreemurr/quasar-ferritecore"; Branch = $Branch;      Artifact = "quasar-ferritecore-$Mc"; Workflow = "build.yaml";
        Take = @("ferritecore-*-neoforge.jar");
-       Remove = @("ferritecore*.jar", "FerriteCore*.jar") },
-    # FrameGen fork (LGPL-3.0, Screamix): depth-reprojection frame generation, ported to Vulkan/26.4. F9 toggles.
-    @{ Repo = "KrisKreemurr/quasar-framegen"; Branch = $Branch;         Artifact = "quasar-framegen-neoforge";
-       Take = @("framegen-*-neoforge-$Mc.jar");
-       Remove = @("framegen*.jar", "FrameGen*.jar") }
+       Remove = @("ferritecore*.jar", "FerriteCore*.jar") }
+    # FrameGen fork (KrisKreemurr/quasar-framegen) is shelved (2026-12-14): not installed, and removed below.
 )
+
+# Shelved mods: deleted from the mods folder on every update until they come back into $sources.
+$retired = @("framegen*.jar", "FrameGen*.jar")
+foreach ($pattern in $retired) {
+    Get-ChildItem $Mods -Filter $pattern | ForEach-Object { Write-Host "   - $($_.Name) (shelved)" -ForegroundColor Yellow; Remove-Item $_.FullName -Force }
+}
 
 $temp = Join-Path $env:TEMP "quasar-mods-update"
 
