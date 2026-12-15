@@ -60,8 +60,8 @@ public final class QuasiumConfig {
     public static volatile int characterShadowSize = 1024; // user 2026-12-15: 1024 "looks most normal", 2048 shows new artifacts
     /** Debug: Lit avatars show what shades each pixel (red players, green terrain, blue turned away). Not saved. */
     public static volatile boolean shadowDebug = false;
-    /** ambient-occlusion-1: screen-space AO over the main view (creases and corners darken). Off until measured. */
-    public static volatile boolean ambientOcclusion = false;
+    /** ambient-occlusion-1: screen-space AO over the main view (creases and corners darken). On by default. */
+    public static volatile boolean ambientOcclusion = true; // user 2026-12-15: ~0.03 ms standing still, "basically free"
     public static final int[] CHARACTER_SHADOW_SIZES = {512, 1024, 2048};
     public static final int[] SHADOW_DISTANCES = {2, 4, 8, 16};
     /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */
@@ -129,7 +129,7 @@ public final class QuasiumConfig {
             particleCulling = Boolean.parseBoolean(p.getProperty("particleCulling", "true"));
             mobMeshes = Boolean.parseBoolean(p.getProperty("mobMeshes", "true"));
             litShadows = Boolean.parseBoolean(p.getProperty("litShadows", "true"));
-            ambientOcclusion = Boolean.parseBoolean(p.getProperty("ambientOcclusion", "false"));
+            ambientOcclusion = Boolean.parseBoolean(p.getProperty("ambientOcclusion", "true"));
             try {
                 int cs = Integer.parseInt(p.getProperty("characterShadowSize", "1024").trim());
                 characterShadowSize = cs >= 2048 ? 2048 : cs >= 1024 ? 1024 : 512;
