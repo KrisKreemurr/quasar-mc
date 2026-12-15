@@ -92,6 +92,11 @@ public final class GpuTimers {
         }
     }
 
+    private static volatile double worldAvgMs = -1;
+
+    /** GPU time of the world pass, averaged over the last second; -1 before the first reading. */
+    public static double worldAvgMs() { return failed ? -1 : worldAvgMs; }
+
     public static String f3Line() {
         if (failed) return "GPU timers: off (see log)";
         return line;
@@ -155,6 +160,7 @@ public final class GpuTimers {
                         .append(String.format(" %.3f / %.2f", sum[i] / readFrames, max[i]));
             }
             line = b.toString();
+            worldAvgMs = sum[WORLD] / readFrames;
             Arrays.fill(sum, 0);
             Arrays.fill(max, 0);
             readFrames = 0;

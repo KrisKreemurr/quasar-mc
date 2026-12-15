@@ -83,8 +83,15 @@ public final class FrameStats {
         window = Arrays.copyOf(window, n);
         Arrays.sort(window); // ascending: slowest frames at the end
         double avgMs = total / 1e6 / n;
-        line1 = String.format("Frames (last 5 s): %.0f FPS avg (%.3f ms), %d frames", 1000.0 / avgMs, avgMs, n);
         double workMs = workTotal / 1e6 / n;
+        double gpuMs = io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.worldAvgMs();
+        String verdict = "";
+        if (gpuMs > 0) {
+            double d = workMs - gpuMs;
+            verdict = String.format(" | CPU %.2f / GPU %.2f ms -> %s", workMs, gpuMs,
+                    Math.abs(d) < 0.10 ? "balanced" : (d > 0 ? String.format("CPU-bound by %.2f ms", d) : String.format("GPU-bound by %.2f ms", -d)));
+        }
+        line1 = String.format("Frames (last 5 s): %.0f FPS avg (%.3f ms), %d frames%s", 1000.0 / avgMs, avgMs, n, verdict);
         // budget: the screen's refresh (what a cap at refresh gives each frame), else the frame time itself
         int hz = refreshRate();
         if (hz > 0) {
