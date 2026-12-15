@@ -496,7 +496,7 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 })
                 .tooltip(Tooltip.create(Component.literal("Classic: shadows darken the finished picture. Lit (experimental): "
                         + "terrain checks the shadow maps while it is drawn, and only the sunlight dims, so torches stay lit "
-                        + "in shade. For now mobs and items get no shadow in Lit.")))
+                        + "in shade. Players, mobs and block entities are still shaded the Classic way for now.")))
                 .width(150)
                 .build();
         if (io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.vanillaTerrain()) {
