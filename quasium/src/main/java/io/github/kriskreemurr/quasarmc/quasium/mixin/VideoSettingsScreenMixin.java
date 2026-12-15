@@ -39,7 +39,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(VideoSettingsScreen.class)
 public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     @Unique private static final int PAGE_GENERAL = 0, PAGE_QUALITY = 1, PAGE_QUASIUM = 2,
-            PAGE_MESHELIUM = 3, PAGE_PORTALS = 4, PAGE_HORIZONS = 5, PAGE_CREATE = 6;
+            PAGE_MESHELIUM = 3, PAGE_PORTALS = 4, PAGE_HORIZONS = 5, PAGE_CREATE = 6, PAGE_FIGURA = 7;
     /** Create's own menu (settings, Ponder, support/report links), moved here from the title and pause screens. */
     @Unique private static final String CREATE_SCREEN = "com.simibubi.create.infrastructure.gui.CreateMainMenuScreen";
     @Unique private static Class<?> quasium$createClass;
@@ -47,6 +47,8 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     @Unique private static final String MESHELIUM_SCREEN = "com.deds.meshelium.gui.MesheliumOptionsScreen";
     @Unique private static final String PORTALS_SCREEN = "qouteall.imm_ptl.core.render.quasar.PortalSettingsScreen";
     @Unique private static final String HORIZONS_PAGE = "com.seibel.distanthorizons.common.wrappers.gui.QuasarVideoPage";
+    /** Quasar Figura's avatar graphics page (GPU avatars, update rates); Quasium adds its crowd settings below. */
+    @Unique private static final String FIGURA_PAGE = "org.figuramc.figura.quasar.QuasarVideoPage";
     /** Per-tick hook of the embedded page shown (Meshelium's live status line), or null. */
     @Unique private Runnable quasium$ticker;
     @Unique private static final String[] PAGE_KEYS = {
@@ -101,7 +103,8 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         // A mod page left open last time whose mod is gone (or too old to embed): start on General.
         if ((quasium$page == PAGE_MESHELIUM && quasium$embedder(quasium$mesheliumScreen()) == null)
                 || (quasium$page == PAGE_PORTALS && quasium$embedder(quasium$portalsScreen()) == null)
-                || (quasium$page == PAGE_HORIZONS && quasium$embedder(quasium$horizonsPage()) == null)) {
+                || (quasium$page == PAGE_HORIZONS && quasium$embedder(quasium$horizonsPage()) == null)
+                || (quasium$page == PAGE_FIGURA && quasium$embedder(quasium$figuraPage()) == null)) {
             quasium$page = PAGE_GENERAL;
         }
         super.init();
@@ -112,6 +115,7 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         quasium$addModTab(PAGE_MESHELIUM, quasium$mesheliumScreen(), "quasarmc_quasium.options.page.meshelium");
         quasium$addModTab(PAGE_HORIZONS, quasium$horizonsPage(), "quasarmc_quasium.options.page.horizons");
         quasium$addModTab(PAGE_PORTALS, quasium$portalsScreen(), "quasarmc_quasium.options.page.portals");
+        quasium$addModTab(PAGE_FIGURA, quasium$figuraPage(), "quasarmc_quasium.options.page.figura");
         quasium$addModTab(PAGE_CREATE, quasium$createScreen(), "quasarmc_quasium.options.page.create");
         quasium$layoutSidebar();
     }
@@ -207,6 +211,22 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
             }
         }
         return quasium$horizonsClass;
+    }
+
+    @Unique private static Class<?> quasium$figuraClass;
+    @Unique private static boolean quasium$figuraLooked;
+
+    @Unique
+    private static Class<?> quasium$figuraPage() {
+        if (!quasium$figuraLooked) {
+            quasium$figuraLooked = true;
+            try {
+                quasium$figuraClass = Class.forName(FIGURA_PAGE, false, VideoSettingsScreenMixin.class.getClassLoader());
+            } catch (Throwable t) {
+                quasium$figuraClass = null; // stock Figura or no Figura: no tab
+            }
+        }
+        return quasium$figuraClass;
     }
 
     @Unique private static Class<?> quasium$mesheliumClass;
@@ -320,6 +340,11 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
         }
         if (quasium$page == PAGE_HORIZONS) {
             quasium$addModPage(quasium$horizonsPage());
+            return;
+        }
+        if (quasium$page == PAGE_FIGURA) {
+            quasium$addModPage(quasium$figuraPage());
+            io.github.kriskreemurr.quasarmc.quasium.client.AvatarCrowdOptions.addRows(this.list::addHeader, this.list::addSmall);
             return;
         }
         if (quasium$page != PAGE_QUASIUM) return;
