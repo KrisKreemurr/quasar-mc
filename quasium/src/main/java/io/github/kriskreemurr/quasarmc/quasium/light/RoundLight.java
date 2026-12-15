@@ -44,9 +44,9 @@ import java.util.concurrent.atomic.LongAdder;
  *       so round and vanilla light are identical there.</li>
  *   <li>Work is limited to the box the found lights can reach (light can't travel further than its level), so a
  *       weak light costs a few hundred cells instead of the whole 48³ region.</li>
- *   <li>Nether lava is not spread: a lava sea is hundreds of sources that light evenly anyway, so its roundness
- *       is invisible. It keeps vanilla's light level and only adds its color (at export). Torches, glowstone etc.
- *       next to it stay round. Overworld lava is still round.</li>
+ *   <li>Lava seas are not spread: hundreds of sources that light evenly anyway, so their roundness is invisible.
+ *       They keep vanilla's light level and only add their color (at export). Torches, glowstone etc. next to
+ *       them stay round. Nether lava always; overworld lava from LAVA_FLAT_MIN surface blocks in reach.</li>
  * </ul>
  *
  * <p>The result only changes the block-light half of terrain vertex light, so it works with Meshelium, which
@@ -64,6 +64,12 @@ public final class RoundLight {
      */
     private static final int CAP_SEEDS = 32;
     private static final long CAP_WORK = 200_000; // box cells x colour channels
+    /**
+     * lava-flat-1: this many lava surface blocks in reach and the lava goes flat (vanilla's light level in lava's
+     * colour, no spread), as Nether lava always does. A lake's hundreds of sources light the space evenly, so roundness
+     * there is invisible, and they were most of the round-light work. A few lava blocks (a pool, a drip) stay round.
+     */
+    private static final int LAVA_FLAT_MIN = 12;
 
     /** The cells we read back: the section plus one block around it (smooth lighting samples neighbours). */
     private static final int T_MIN = 15, T_MAX = 32;
@@ -116,11 +122,15 @@ public final class RoundLight {
         final short[] bright = new short[N * N2];
         /** Light sources found for this build: cell index, light (sixteenths), color. */
         int seedCount;
-        /** Nether lava near the section: not spread, colored at export from vanilla's light level. */
+        /** A lava sea near the section: not spread, colored at export from vanilla's light level. */
         boolean flatLava;
         float[] flatLavaColor;
         /** too much light work for this section: cheap path (see CAP_SEEDS / CAP_WORK) */
         boolean capped;
+        /** Overworld lava surface blocks found by the scan: added as seeds only if fewer than LAVA_FLAT_MIN. */
+        int lavaCount;
+        int[] lavaIdx = new int[64];
+        int[] lavaV = new int[64];
         /** Seeds [0, dynCount) are moving lights (added first); the rest are placed blocks. */
         int dynCount;
         int[] seedIdx = new int[64];
@@ -270,7 +280,7 @@ public final class RoundLight {
                 String topName = top == null ? "-" : top == MOVING ? "moving light"
                         : BuiltInRegistries.BLOCK.getKey((Block) top).getPath();
                 shownSplit = String.format(
-                        "Round light split: scan %.3f ms/build; per lit: spread %.2f, colors %.3f ms, %.1f lights, box %dk cells, 3-color %d%%, flat Nether lava %d%%, capped %d%%; render thread %d/s; top light: %s (%d%%)",
+                        "Round light split: scan %.3f ms/build; per lit: spread %.2f, colors %.3f ms, %.1f lights, box %dk cells, 3-color %d%%, flat lava %d%%, capped %d%%; render thread %d/s; top light: %s (%d%%)",
                         sc / 1e6 / b,
                         l == 0 ? 0.0 : sp / 1e6 / l, l == 0 ? 0.0 : ex / 1e6 / l,
                         l == 0 ? 0.0 : (double) seeds / l, l == 0 ? 0 : Math.round(cells / 1000.0 / l),
@@ -301,6 +311,7 @@ public final class RoundLight {
         // 1) find light sources that can reach the target box
         boolean any = false;
         w.seedCount = 0;
+        w.lavaCount = 0;
         w.flatLava = false;
         boolean netherLava = QuasiumConfig.roundLight && isNether(region);
         Level spotLevel = regionLevel(region);
@@ -358,6 +369,17 @@ public final class RoundLight {
                                     }
                                     continue;
                                 }
+                                if (s.getBlock() == Blocks.LAVA) { // overworld lava: decided after the scan
+                                    int li = w.lavaCount;
+                                    if (li == w.lavaIdx.length) {
+                                        w.lavaIdx = Arrays.copyOf(w.lavaIdx, li * 2);
+                                        w.lavaV = Arrays.copyOf(w.lavaV, li * 2);
+                                    }
+                                    w.lavaIdx[li] = (y * N + z) * N + x;
+                                    w.lavaV[li] = Math.min(MAX, emission * 16);
+                                    w.lavaCount = li + 1;
+                                    continue;
+                                }
                                 // a colour set for this spot (fairy light bulbs, lamps) wins over the block's
                                 float[] spot = LightColorHooks.get(spotLevel, w.pos, s.getBlock() == Blocks.LIGHT);
                                 w.addSeed((y * N + z) * N + x, Math.min(MAX, emission * 16),
@@ -368,6 +390,19 @@ public final class RoundLight {
                         }
                     }
                 }
+            }
+        }
+        if (w.lavaCount > 0) {
+            float[] lavaColor = LightColors.of(Blocks.LAVA);
+            if (w.lavaCount >= LAVA_FLAT_MIN) {
+                if (!w.flatLava) {
+                    w.flatLava = true;
+                    w.flatLavaColor = lavaColor;
+                }
+            } else {
+                for (int i = 0; i < w.lavaCount; i++) w.addSeed(w.lavaIdx[i], w.lavaV[i], lavaColor);
+                seedsBySource.computeIfAbsent(Blocks.LAVA, k -> new LongAdder()).add(w.lavaCount);
+                any = true;
             }
         }
         scanNanos.addAndGet(System.nanoTime() - scan0);
