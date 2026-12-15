@@ -118,6 +118,9 @@ public final class PlayerShadows {
     public static final ResourceKey<PipelineModifier> DATA = ResourceKey.create(net.neoforged.neoforge.client.registries.NeoForgeClientRegistries.Keys.RENDER_PIPELINE_MODIFIER,
             Identifier.fromNamespaceAndPath(Quasium.MODID, "player_shadow_data"));
     private static final Identifier ENTITY_VSH = Identifier.withDefaultNamespace("core/entity");
+    /// Figura's GPU avatar pipelines (quasar-figura GpuAvatars): their vertex shader already outputs the data pass's
+    /// position and normal, so only the fragment side is swapped
+    private static final Identifier FIGURA_GPU_VSH = Identifier.fromNamespaceAndPath("figura", "core/gpu_avatar");
     private static final Identifier DATA_SHADER = Identifier.fromNamespaceAndPath(Quasium.MODID, "core/entity_gbuffer");
     private static GpuTexture dataColor, dataDepth;
     private static GpuTextureView dataColorView, dataDepthView;
@@ -1010,12 +1013,14 @@ public final class PlayerShadows {
      */
     public static RenderPipeline modify(RenderPipeline pipeline, Identifier name) {
         int targets = pipeline.getColorTargetStates().size();
-        boolean entity = ENTITY_VSH.equals(pipeline.getShaders().get(ShaderType.VERTEX))
+        Identifier vsh = pipeline.getShaders().get(ShaderType.VERTEX);
+        boolean figuraGpu = FIGURA_GPU_VSH.equals(vsh);
+        boolean entity = (ENTITY_VSH.equals(vsh) || figuraGpu)
                 && !pipeline.getLocation().getPath().contains("oit") && targets == 1;
         RenderPipeline.Builder b = pipeline.toBuilder().withLocation(name);
         if (entity) {
-            b.withVertexShader(DATA_SHADER)
-                    .withFragmentShader(DATA_SHADER)
+            if (!figuraGpu) b.withVertexShader(DATA_SHADER);
+            b.withFragmentShader(DATA_SHADER)
                     .withColorTargetState(0, new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL))
                     .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true));
         } else {
