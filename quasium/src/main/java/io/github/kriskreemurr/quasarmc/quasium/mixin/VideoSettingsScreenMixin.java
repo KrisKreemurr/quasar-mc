@@ -489,7 +489,21 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .width(150)
                 .build();
         this.list.addSmall(entityShadows, shadowDistance);
-        this.list.addSmall(smoothCamera, null);
+        Button shadowMethod = Button.builder(quasium$shadowMethodLabel(), button -> {
+                    QuasiumConfig.litShadows = !QuasiumConfig.litShadows;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$shadowMethodLabel());
+                })
+                .tooltip(Tooltip.create(Component.literal("Classic: shadows darken the finished picture. Lit (experimental): "
+                        + "terrain checks the shadow maps while it is drawn, and only the sunlight dims, so torches stay lit "
+                        + "in shade. For now mobs and items get no shadow in Lit.")))
+                .width(150)
+                .build();
+        if (io.github.kriskreemurr.quasarmc.quasium.light.VanillaColorLight.vanillaTerrain()) {
+            shadowMethod.active = false;
+            shadowMethod.setTooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.needs_mesh_shaders")));
+        }
+        this.list.addSmall(shadowMethod, smoothCamera);
         Button frameGen = Button.builder(quasium$frameGenLabel(), button -> {
                     QuasiumConfig.frameGen = (QuasiumConfig.frameGen + 1) % 4;
                     QuasiumConfig.save();
@@ -571,6 +585,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     private static Component quasium$entityShadowsLabel() {
         return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.entity_shadows"),
                 QuasiumConfig.entityShadows ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
+    }
+
+    @Unique
+    private static Component quasium$shadowMethodLabel() {
+        return CommonComponents.optionNameValue(Component.literal("Shadow Method"),
+                Component.literal(QuasiumConfig.litShadows ? "Lit" : "Classic"));
     }
 
     @Unique

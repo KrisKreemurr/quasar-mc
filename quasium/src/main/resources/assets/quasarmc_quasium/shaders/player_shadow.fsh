@@ -17,6 +17,7 @@ uniform sampler2D Inset0;      // character maps: a sharp sun shadow map followi
 uniform sampler2D Inset1;
 uniform sampler2D Inset2;
 uniform sampler2D Inset3;
+uniform sampler2D MainColorCopy; // lit-shadows-1: the picture before this pass (its alpha marks lit terrain)
 
 layout(std140) uniform ShadowUniforms
 {
@@ -40,7 +41,7 @@ layout(std140) uniform ShadowUniforms
                             // golden hour / under the moon). The pass multiplies the picture by its output.
     mat4 uInsetViewProj[4]; // camera-relative world -> each character map's clip space (orthographic, reverse-Z)
     vec4 uInsetParams;      // x = character maps in use, y = 1 / map size, z = blocks -> map depth, w = normal offset (blocks)
-    vec4 uBody;             // x = terrain shade on bodies
+    vec4 uBody;             // x = terrain shade on bodies, y = skip lit terrain (marker alpha in MainColorCopy)
     mat4 uEntViewProj;      // camera-relative world -> far entity map clip space
     vec4 uEntParams;        // x = 1 / map size, y = valid, z = normal offset (blocks), w = depth bias
 };
@@ -323,6 +324,12 @@ void main()
     }
 
     if (uMap2.w > 0.5 && uMap2.w < 1.5) discard; // players-only pass: the world was shaded earlier
+    // lit-shadows-1: terrain drawn by the lit pipeline shaded itself (only its sunlight); leave it, and put its alpha
+    // back to 1 (this pipeline writes the output's alpha)
+    if (uBody.y > 0.5 && abs(texelFetch(MainColorCopy, px, 0).a - 254.0 / 255.0) < 0.5 / 255.0) {
+        fragColor = vec4(1.0);
+        return;
+    }
     vec3 p = worldAt(px, vNdc);
     // surface direction from the neighbours, taking the closer one on each axis so edges between objects do not mix
     vec3 pr = worldAt(min(px + ivec2(1, 0), size - 1), vNdc + sx);

@@ -196,6 +196,7 @@ public final class PlayerShadows {
                 afterOpaqueField = null; // no Quasar Meshelium: shadows run at the end of the world pass
             }
         }
+        litBeginFrame();
         if (afterOpaqueField == null) return;
         try {
             Object current = afterOpaqueField.get(null);
@@ -207,6 +208,96 @@ public final class PlayerShadows {
 
     /** 0 world, 1 players only (terrain shade on players), 2 everything (self-shadows): see player_shadow.fsh uMap2.w */
     private static float applyMode;
+
+    // ---- lit-shadows-1: Meshelium's terrain shades itself from our maps (QuasiumConfig.litShadows) --------------------
+    private static java.lang.reflect.Field litProviderField, litDrewField;
+    private static boolean litLooked;
+    /** the main view's terrain was drawn lit this frame (its pixels carry the marker alpha) */
+    private static boolean litDrawnThisFrame;
+    private static GpuTexture litCopy;
+    private static GpuTextureView litCopyView;
+    private static int litCopyW, litCopyH;
+    /** the picture can't be copied (no copy usage on this target): Lit would shade the terrain twice, so it stays off */
+    private static boolean litCopyFailed;
+
+    /** Frame start (before terrain): hand Meshelium our provider once, and clear last frame's "drew lit". */
+    private static void litBeginFrame() {
+        if (!litLooked) {
+            litLooked = true;
+            try {
+                Class<?> c = Class.forName("com.deds.meshelium.quasar.QuasarSunShadow", true, PlayerShadows.class.getClassLoader());
+                litProviderField = c.getField("provider");
+                litDrewField = c.getField("drewLit");
+                java.util.function.Function<Object, Object[]> provider = PlayerShadows::litFrame;
+                litProviderField.set(null, provider);
+            } catch (Throwable t) {
+                litProviderField = null; // older Meshelium (or none): Classic only
+                litDrewField = null;
+            }
+        }
+        if (litDrewField != null) {
+            try { litDrewField.setBoolean(null, false); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static boolean litDrew() {
+        if (litDrewField == null) return false;
+        try { return litDrewField.getBoolean(null); } catch (Throwable t) { return false; }
+    }
+
+    /**
+     * Meshelium asks this before drawing the main view's opaque terrain: the shadow inputs from the last shadow render
+     * (maps, matrices for this camera, block maps), or null for unlit terrain this frame.
+     */
+    private static Object[] litFrame(Object camera) {
+        if (!QuasiumConfig.litShadows || litCopyFailed || failed || !QuasiumConfig.playerShadows || !aFrameValid || !appliedThisFrame
+                || sampler == null || depthView == null || mapProj == null || mapView == null || mapSunPos == null) return null;
+        if (!(camera instanceof CameraRenderState main) || main.pos == null || !main.initialized) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.level != aLevel) return null;
+        RenderTarget target = mc.gameRenderer.mainRenderTarget();
+        int w = target.width, h = target.height;
+        if (w <= 0 || h <= 0) return null;
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        Matrix4f inv = new Matrix4f(main.projectionMatrix).mul(main.viewRotationMatrix).invert();
+        GpuBufferSlice uniforms;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer ub = stack.calloc(1024);
+            writeUniforms(ub, main.pos, inv, w, h, 0f);
+            uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
+        }
+        boolean blockOn = aBlockOn;
+        GpuBufferSlice solid = encoder.transientMemory().uploadGpu(blocks.blockingBytes(), 256, GpuBuffer.USAGE_UNIFORM);
+        GpuBufferSlice leaves = encoder.transientMemory().uploadGpu(blocks.roofBytes(), 256, GpuBuffer.USAGE_UNIFORM);
+        GpuBufferSlice skyHi = encoder.transientMemory().uploadGpu(blocks.skyHiBytes(), 256, GpuBuffer.USAGE_UNIFORM);
+        GpuTextureView terrainTex = blockOn && terrainValid ? tLoMap().depthView : depthView;
+        GpuTextureView terrainTex2 = blockOn && terrainValid && terrainBlend > 0f ? tHiMap().depthView : terrainTex;
+        GpuTextureView farTex = blockOn && farValid && farOn ? far.depthView : terrainTex;
+        GpuTextureView entTex = entFarValid && entFarDepthView != null ? entFarDepthView : depthView;
+        return new Object[]{uniforms, solid, leaves, skyHi, depthView, terrainTex, terrainTex2, farTex, entTex, sampler};
+    }
+
+    /** A copy of the picture (for its marker alpha), the size of the main target. False = couldn't: no skipping. */
+    private static boolean copyForLitMask(GpuDevice device, CommandEncoder encoder, GpuTextureView mainColor, int w, int h) {
+        try {
+            GpuTexture src = mainColor.texture();
+            if (litCopy == null || litCopyW != w || litCopyH != h || litCopy.getFormat() != src.getFormat()) {
+                if (litCopyView != null) litCopyView.close();
+                if (litCopy != null) litCopy.close();
+                litCopy = device.createTexture("quasium_lit_mask_copy", GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST,
+                        src.getFormat(), w, h, 1, 1);
+                litCopyView = device.createTextureView(litCopy);
+                litCopyW = w;
+                litCopyH = h;
+            }
+            encoder.copyTextureToTexture(src, litCopy, 0, 0, 0, 0, 0, w, h);
+            return true;
+        } catch (Throwable t) {
+            Quasium.LOGGER.warn("[Quasium] lit shadows: could not copy the picture; Lit turned off until restart", t);
+            litCopyFailed = true;
+            return false;
+        }
+    }
 
     /** LevelRenderer.render TAIL: the whole world is drawn, the hand and HUD are not. */
     public static void endOfWorld(CameraRenderState camera) {
@@ -223,6 +314,7 @@ public final class PlayerShadows {
 
     private static void render(CameraRenderState main, boolean withPlayerData) {
         long t0 = System.nanoTime();
+        litDrawnThisFrame = litDrew();
         castingNext.clear();
         int casters = 0;
         boolean drew = false;
@@ -550,14 +642,12 @@ public final class PlayerShadows {
 
     /** Applies this frame's shadows to the image {@code mainColor} whose depth is {@code mainDepth}, seen from a camera
      *  at {@code cam} with {@code invViewProj} (camera-relative world from clip space). */
-    private static void apply(GpuDevice device, CommandEncoder encoder, Vec3 cam, Matrix4f invViewProj,
-                              GpuTextureView mainColor, GpuTextureView mainDepth, int w, int h,
-                              GpuTextureView dataC, GpuTextureView dataD) {
+    /** The ShadowUniforms block (layout: player_shadow.fsh, and Meshelium's lit terrain.frag) for camera {@code cam}. */
+    private static void writeUniforms(ByteBuffer ub, Vec3 cam, Matrix4f invViewProj, int w, int h, float mode) {
         float strength = aStrength;
         double sunX = aSunX, sunY = aSunY, texel = aTexel;
         int size = aSize, texelsPerBlock = aTexelsPerBlock;
         boolean blockOn = aBlockOn;
-        ensurePipeline(device);
         // camera-relative world position -> shadow-map clip space
         Matrix4f shadowViewProj = new Matrix4f(mapProj).mul(mapView)
                 .translate((float) (cam.x - mapSunPos.x), (float) (cam.y - mapSunPos.y), (float) (cam.z - mapSunPos.z));
@@ -566,70 +656,83 @@ public final class PlayerShadows {
         float fz = (float) (cam.z - Math.floor(cam.z));
         float depthBias = 0.04f / (2f * DEPTH_RANGE); // ~0.04 blocks along the sun direction
         float normalOffset = (float) (1.5 * texel);   // 1.5 shadow-map pixels off the surface
+        float applyMode = mode;
+        invViewProj.get(0, ub);
+        shadowViewProj.get(64, ub);
+        ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
+        float softRadius = SOFT_RADIUS / COVERAGE; // in shadow-map uv (the map spans COVERAGE blocks)
+        ub.putFloat(144, strength).putFloat(148, depthBias).putFloat(152, normalOffset).putFloat(156, softRadius);
+        ub.putFloat(160, w).putFloat(164, h).putFloat(168, STYLE).putFloat(172, 1f / size);
+        ub.putFloat(176, (float) sunX).putFloat(180, (float) sunY).putFloat(184, 0f).putFloat(188, 0f);
+        // block map: camera block corner relative to the map origin; w = block shadows on
+        ub.putFloat(192, (float) (Math.floor(cam.x) - blocks.originX()))
+                .putFloat(196, (float) (Math.floor(cam.y) - blocks.originY()))
+                .putFloat(200, (float) (Math.floor(cam.z) - blocks.originZ()))
+                .putFloat(204, blockOn ? 1f : 0f);
+        // y = where the near terrain map fades out, z = where the shadow distance ends (blocks)
+        float reach = QuasiumConfig.shadowDistance * 16f;
+        ub.putFloat(208, blocks.maxY()).putFloat(212, Math.min(52f, reach)).putFloat(216, reach)
+                .putFloat(220, applyMode);
+        boolean farUse = blockOn && farValid && farOn;
+        if (farUse) {
+            new Matrix4f(far.proj).mul(far.view).translate((float) (cam.x - far.sunPos.x),
+                    (float) (cam.y - far.sunPos.y), (float) (cam.z - far.sunPos.z)).get(368, ub);
+        }
+        ub.putFloat(432, 1f / FAR_SIZE).putFloat(436, farUse ? 1f : 0f)
+                .putFloat(440, farUse ? 1.5f * far.coverage / FAR_SIZE : 0f)
+                .putFloat(444, farUse ? 0.15f / (2f * far.depthRange) : 0f);
+        ub.putFloat(448, tintR).putFloat(452, tintG).putFloat(456, tintB).putFloat(460, 0f);
+        // character maps (only for the body pass; the world pass and portal views use none)
+        int insets = applyMode > 0.5f ? insetCount : 0;
+        for (int i = 0; i < insets; i++) {
+            Vec3 o = insetSun[i];
+            new Matrix4f(insetProj).mul(insetView).translate((float) (cam.x - o.x), (float) (cam.y - o.y),
+                    (float) (cam.z - o.z)).get(464 + 64 * i, ub);
+        }
+        ub.putFloat(720, insets).putFloat(724, 1f / INSET_SIZE).putFloat(728, 1f / (INSET_NEAR + INSET_FAR))
+                .putFloat(732, 1.5f * INSET_SPAN / INSET_SIZE);
+        ub.putFloat(736, QuasiumConfig.playersInShade ? 1f : 0f);
+        boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
+        if (entUse) {
+            new Matrix4f(entFarProj).mul(entFarView).translate((float) (cam.x - entFarSun.x),
+                    (float) (cam.y - entFarSun.y), (float) (cam.z - entFarSun.z)).get(752, ub);
+        }
+        ub.putFloat(816, 1f / ENT_FAR_SIZE).putFloat(820, entUse ? 1f : 0f)
+                .putFloat(824, 1.5f * ENT_FAR_SPAN / ENT_FAR_SIZE).putFloat(828, 0.06f / (2f * DEPTH_RANGE));
+        // cached terrain map: camera-relative world -> its clip space; x = 1 / size, y = valid
+        boolean terrainOn = blockOn && terrainValid;
+        float blend = terrainOn ? terrainBlend : 0f;
+        if (terrainOn) {
+            TerrainMap lo = tLoMap(), hi = tHiMap();
+            new Matrix4f(lo.proj).mul(lo.view).translate((float) (cam.x - lo.sunPos.x),
+                    (float) (cam.y - lo.sunPos.y), (float) (cam.z - lo.sunPos.z)).get(224, ub);
+            if (blend > 0f) {
+                new Matrix4f(hi.proj).mul(hi.view).translate((float) (cam.x - hi.sunPos.x),
+                        (float) (cam.y - hi.sunPos.y), (float) (cam.z - hi.sunPos.z)).get(304, ub);
+            }
+        }
+        // w = how far the sun is from the lo step towards the hi step (0 = lo map only)
+        ub.putFloat(288, 1f / TERRAIN_SIZE).putFloat(292, terrainOn ? 1f : 0f)
+                .putFloat(296, (float) (1.5 * TERRAIN_COVERAGE / TERRAIN_SIZE)) // terrain normal offset
+                .putFloat(300, blend);
+    }
+
+    private static void apply(GpuDevice device, CommandEncoder encoder, Vec3 cam, Matrix4f invViewProj,
+                              GpuTextureView mainColor, GpuTextureView mainDepth, int w, int h,
+                              GpuTextureView dataC, GpuTextureView dataD) {
+        boolean blockOn = aBlockOn;
+        ensurePipeline(device);
+        // lit-shadows-1: the main view's terrain already shaded itself (Meshelium, lit pipeline): its pixels carry
+        // the marker alpha; a copy of the picture lets this pass skip them (and write their alpha back to 1)
+        boolean skipLit = applyMode != 1f && litDrawnThisFrame && copyForLitMask(device, encoder, mainColor, w, h);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer vb = stack.malloc(6 * 3 * 4);
             float[][] quad = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
             for (float[] v : quad) vb.putFloat(v[0]).putFloat(v[1]).putFloat(0f);
             vb.flip();
             ByteBuffer ub = stack.calloc(1024);
-            invViewProj.get(0, ub);
-            shadowViewProj.get(64, ub);
-            ub.putFloat(128, fx).putFloat(132, fy).putFloat(136, fz).putFloat(140, texelsPerBlock);
-            float softRadius = SOFT_RADIUS / COVERAGE; // in shadow-map uv (the map spans COVERAGE blocks)
-            ub.putFloat(144, strength).putFloat(148, depthBias).putFloat(152, normalOffset).putFloat(156, softRadius);
-            ub.putFloat(160, w).putFloat(164, h).putFloat(168, STYLE).putFloat(172, 1f / size);
-            ub.putFloat(176, (float) sunX).putFloat(180, (float) sunY).putFloat(184, 0f).putFloat(188, 0f);
-            // block map: camera block corner relative to the map origin; w = block shadows on
-            ub.putFloat(192, (float) (Math.floor(cam.x) - blocks.originX()))
-                    .putFloat(196, (float) (Math.floor(cam.y) - blocks.originY()))
-                    .putFloat(200, (float) (Math.floor(cam.z) - blocks.originZ()))
-                    .putFloat(204, blockOn ? 1f : 0f);
-            // y = where the near terrain map fades out, z = where the shadow distance ends (blocks)
-            float reach = QuasiumConfig.shadowDistance * 16f;
-            ub.putFloat(208, blocks.maxY()).putFloat(212, Math.min(52f, reach)).putFloat(216, reach)
-                    .putFloat(220, applyMode);
-            boolean farUse = blockOn && farValid && farOn;
-            if (farUse) {
-                new Matrix4f(far.proj).mul(far.view).translate((float) (cam.x - far.sunPos.x),
-                        (float) (cam.y - far.sunPos.y), (float) (cam.z - far.sunPos.z)).get(368, ub);
-            }
-            ub.putFloat(432, 1f / FAR_SIZE).putFloat(436, farUse ? 1f : 0f)
-                    .putFloat(440, farUse ? 1.5f * far.coverage / FAR_SIZE : 0f)
-                    .putFloat(444, farUse ? 0.15f / (2f * far.depthRange) : 0f);
-            ub.putFloat(448, tintR).putFloat(452, tintG).putFloat(456, tintB).putFloat(460, 0f);
-            // character maps (only for the body pass; the world pass and portal views use none)
-            int insets = applyMode > 0.5f ? insetCount : 0;
-            for (int i = 0; i < insets; i++) {
-                Vec3 o = insetSun[i];
-                new Matrix4f(insetProj).mul(insetView).translate((float) (cam.x - o.x), (float) (cam.y - o.y),
-                        (float) (cam.z - o.z)).get(464 + 64 * i, ub);
-            }
-            ub.putFloat(720, insets).putFloat(724, 1f / INSET_SIZE).putFloat(728, 1f / (INSET_NEAR + INSET_FAR))
-                    .putFloat(732, 1.5f * INSET_SPAN / INSET_SIZE);
-            ub.putFloat(736, QuasiumConfig.playersInShade ? 1f : 0f);
-            boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
-            if (entUse) {
-                new Matrix4f(entFarProj).mul(entFarView).translate((float) (cam.x - entFarSun.x),
-                        (float) (cam.y - entFarSun.y), (float) (cam.z - entFarSun.z)).get(752, ub);
-            }
-            ub.putFloat(816, 1f / ENT_FAR_SIZE).putFloat(820, entUse ? 1f : 0f)
-                    .putFloat(824, 1.5f * ENT_FAR_SPAN / ENT_FAR_SIZE).putFloat(828, 0.06f / (2f * DEPTH_RANGE));
-            // cached terrain map: camera-relative world -> its clip space; x = 1 / size, y = valid
-            boolean terrainOn = blockOn && terrainValid;
-            float blend = terrainOn ? terrainBlend : 0f;
-            if (terrainOn) {
-                TerrainMap lo = tLoMap(), hi = tHiMap();
-                new Matrix4f(lo.proj).mul(lo.view).translate((float) (cam.x - lo.sunPos.x),
-                        (float) (cam.y - lo.sunPos.y), (float) (cam.z - lo.sunPos.z)).get(224, ub);
-                if (blend > 0f) {
-                    new Matrix4f(hi.proj).mul(hi.view).translate((float) (cam.x - hi.sunPos.x),
-                            (float) (cam.y - hi.sunPos.y), (float) (cam.z - hi.sunPos.z)).get(304, ub);
-                }
-            }
-            // w = how far the sun is from the lo step towards the hi step (0 = lo map only)
-            ub.putFloat(288, 1f / TERRAIN_SIZE).putFloat(292, terrainOn ? 1f : 0f)
-                    .putFloat(296, (float) (1.5 * TERRAIN_COVERAGE / TERRAIN_SIZE)) // terrain normal offset
-                    .putFloat(300, blend);
+            writeUniforms(ub, cam, invViewProj, w, h, applyMode);
+            ub.putFloat(740, skipLit ? 1f : 0f);
             GpuBufferSlice blockSolid = encoder.transientMemory().uploadGpu(blocks.blockingBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice blockLeaves = encoder.transientMemory().uploadGpu(blocks.roofBytes(), 256, GpuBuffer.USAGE_UNIFORM);
             GpuBufferSlice blockSkyHi = encoder.transientMemory().uploadGpu(blocks.skyHiBytes(), 256, GpuBuffer.USAGE_UNIFORM);
@@ -657,6 +760,7 @@ public final class PlayerShadows {
                 for (int i = 0; i < INSET_MAX; i++) {
                     pass.setUniform("Inset" + i, i < insetCount && insetDepthView[i] != null ? insetDepthView[i] : depthView, sampler);
                 }
+                pass.setUniform("MainColorCopy", skipLit ? litCopyView : dataC, sampler);
                 pass.setVertexBuffer(0, vertices);
                 pass.draw(6, 1, 0, 0);
             }
@@ -1535,14 +1639,16 @@ public final class PlayerShadows {
                         .withUniform("Inset1", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("Inset2", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("Inset3", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("MainColorCopy", UniformType.COMBINED_IMAGE_SAMPLER)
                         .build())
                 .withCull(false)
                 .withPolygonMode(PolygonMode.FILL)
                 // multiply the picture by the shadow's colour: it can only darken (a tint shifts the hue of the shade,
-                // never brightens dark pixels the way blending a colour over them did); alpha left alone
+                // never brightens dark pixels the way blending a colour over them did); alpha set to the output's 1
+                // (lit-shadows-1: puts back the marker alpha the lit terrain left on its pixels)
                 .withColorTargetState(new ColorTargetState(Optional.of(new BlendFunction(
                         com.mojang.renderpearl.api.pipeline.BlendFactor.DST_COLOR, com.mojang.renderpearl.api.pipeline.BlendFactor.ZERO,
-                        com.mojang.renderpearl.api.pipeline.BlendFactor.ZERO, com.mojang.renderpearl.api.pipeline.BlendFactor.ONE)), ColorTargetState.WRITE_ALL))
+                        com.mojang.renderpearl.api.pipeline.BlendFactor.ONE, com.mojang.renderpearl.api.pipeline.BlendFactor.ZERO)), ColorTargetState.WRITE_ALL))
                 .withVertexBinding(0, VertexFormat.builder(0).addAttribute("Position", GpuFormat.RGB32_FLOAT).build())
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .build();
