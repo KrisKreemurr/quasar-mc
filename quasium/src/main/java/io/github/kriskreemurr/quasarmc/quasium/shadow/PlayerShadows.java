@@ -211,6 +211,8 @@ public final class PlayerShadows {
 
     // ---- lit-shadows-1: Meshelium's terrain shades itself from our maps (QuasiumConfig.litShadows) --------------------
     private static java.lang.reflect.Field litProviderField, litDrewField;
+    /// lit-shadows-2: Quasar Figura's GPU avatars shade their own bodies from the terrain maps (main view)
+    private static java.lang.reflect.Field figuraLitDrewField;
     private static boolean litLooked;
     /** the main view's terrain was drawn lit this frame (its pixels carry the marker alpha) */
     private static boolean litDrawnThisFrame;
@@ -234,10 +236,26 @@ public final class PlayerShadows {
                 litProviderField = null; // older Meshelium (or none): Classic only
                 litDrewField = null;
             }
+            try {
+                Class<?> g = Class.forName("org.figuramc.figura.quasar.GpuAvatars", true, PlayerShadows.class.getClassLoader());
+                java.util.function.Function<Object, Object[]> avatars = ignored -> litFrame(frameCamera);
+                g.getField("shadowProvider").set(null, avatars);
+                figuraLitDrewField = g.getField("drewLit");
+            } catch (Throwable t) {
+                figuraLitDrewField = null; // stock Figura or an older Quasar Figura: bodies keep the Classic pass
+            }
         }
         if (litDrewField != null) {
             try { litDrewField.setBoolean(null, false); } catch (Throwable ignored) {}
         }
+        if (figuraLitDrewField != null) {
+            try { figuraLitDrewField.setBoolean(null, false); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static boolean figuraDrewLit() {
+        if (!QuasiumConfig.litShadows || figuraLitDrewField == null) return false;
+        try { return figuraLitDrewField.getBoolean(null); } catch (Throwable t) { return false; }
     }
 
     private static boolean litDrew() {
@@ -303,7 +321,9 @@ public final class PlayerShadows {
     public static void endOfWorld(CameraRenderState camera) {
         if (doneThisFrame) {
             // players-in-shade: the world got its shadows before entities; players get the terrain's shade now
-            if (!QuasiumConfig.selfShadows && (QuasiumConfig.playersInShade || QuasiumConfig.characterShadows))
+            // (lit-shadows-2: not when the GPU-drawn avatars already shaded themselves this frame)
+            if (!QuasiumConfig.selfShadows && (QuasiumConfig.playersInShade || QuasiumConfig.characterShadows)
+                    && !figuraDrewLit())
                 playersInShade(camera);
             return;
         }
