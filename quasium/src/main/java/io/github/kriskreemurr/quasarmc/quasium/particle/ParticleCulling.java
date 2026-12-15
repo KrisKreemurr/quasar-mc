@@ -25,7 +25,10 @@ public final class ParticleCulling {
     private static final LongOpenHashSet visible = new LongOpenHashSet(4096);
     private static boolean usable;
     private static double camX, camY, camZ;
-    private static long drawn, culled, windowStart = System.nanoTime();
+    private static long drawn, culled, leaves, windowStart = System.nanoTime();
+
+    /** leaf-cull-1: a falling leaf hidden behind terrain was removed */
+    public static void leafRemoved() { leaves++; }
     private static String line = "Particles: (no frames yet)";
 
     /** ParticleEngine.extract HEAD for the main camera: this frame's visible sections */
@@ -47,9 +50,9 @@ public final class ParticleCulling {
         mainPass = false;
         long now = System.nanoTime();
         if (now - windowStart >= 2_000_000_000L) {
-            line = String.format(java.util.Locale.ROOT, "Particles: %d drawn/s, %d hidden behind terrain/s (%s)",
-                    drawn / 2, culled / 2, io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig.particleCulling ? "culling on" : "culling off");
-            drawn = culled = 0;
+            line = String.format(java.util.Locale.ROOT, "Particles: %d drawn/s, %d hidden behind terrain/s, %d hidden leaves removed/s (%s)",
+                    drawn / 2, culled / 2, leaves / 2, io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig.particleCulling ? "culling on" : "culling off");
+            drawn = culled = leaves = 0;
             windowStart = now;
         }
     }
