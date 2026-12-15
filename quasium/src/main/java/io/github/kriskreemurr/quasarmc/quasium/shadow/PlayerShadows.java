@@ -360,13 +360,9 @@ public final class PlayerShadows {
         if (doneThisFrame) {
             // players-in-shade: the world got its shadows before entities; players get the terrain's shade now
             // (lit-shadows-2: not when the GPU-drawn avatars already shaded themselves this frame)
-            boolean litBodies = figuraDrewLit();
             if (!QuasiumConfig.selfShadows && (QuasiumConfig.playersInShade || QuasiumConfig.characterShadows)
-                    && !litBodies)
+                    && !figuraDrewLit())
                 playersInShade(camera);
-            // lit-shadows-3: the fine shade where body parts touch, which the maps' push-off steps past
-            if (litBodies && appliedThisFrame && !failed)
-                ContactShadows.apply(camera, aStrength, aSunX, aSunY, tintR, tintG, tintB);
             return;
         }
         doneThisFrame = true;
