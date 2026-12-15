@@ -47,7 +47,7 @@ public final class QuasiumConfig {
     /** Avatar impostors: players past the nearest maxFullAvatars (or past 16 blocks) become cards. */
     public static volatile boolean avatarImpostors = true;
     /** Other players drawn as full avatars, nearest first, within 16 blocks (0-32); you are never a card. */
-    public static volatile int maxFullAvatars = 16;
+    public static volatile int maxFullAvatars = 8; // user 2026-12-14: 8 "just generally better" than 16
     /** Particles hidden behind terrain aren't drawn (config file only: particleCulling=false turns it off). */
     public static volatile boolean particleCulling = true;
     /** Mobs built once per game tick and drawn from a GPU copy in between (config file: mobMeshes=false turns it off). */
@@ -116,7 +116,7 @@ public final class QuasiumConfig {
             blockShadows = Boolean.parseBoolean(p.getProperty("blockShadows", "true"));
             entityShadows = Boolean.parseBoolean(p.getProperty("entityShadows", "true"));
             avatarImpostors = Boolean.parseBoolean(p.getProperty("avatarImpostors", "true"));
-            try { maxFullAvatars = Math.max(0, Math.min(32, Integer.parseInt(p.getProperty("maxFullAvatars", "16").trim()))); } catch (NumberFormatException ignored) { maxFullAvatars = 16; }
+            try { maxFullAvatars = Math.max(0, Math.min(32, Integer.parseInt(p.getProperty("maxFullAvatars", "8").trim()))); } catch (NumberFormatException ignored) { maxFullAvatars = 8; }
             particleCulling = Boolean.parseBoolean(p.getProperty("particleCulling", "true"));
             mobMeshes = Boolean.parseBoolean(p.getProperty("mobMeshes", "true"));
             shadowDistance = Integer.parseInt(p.getProperty("shadowDistance", "8"));
