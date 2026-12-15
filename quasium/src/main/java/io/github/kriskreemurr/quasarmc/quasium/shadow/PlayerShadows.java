@@ -1025,6 +1025,13 @@ public final class PlayerShadows {
     private static final float INSET_SPAN = 4.5f;   // blocks across (a tall Figura avatar and its arms)
     private static final float INSET_NEAR = 4f;     // blocks of caster towards the sun from the player's middle
     private static final float INSET_FAR = 64f;     // how far behind the player its shadow can still land on a body
+    /** inset-reuse-1: redraw a character map at most this often (the avatar update rate, 120/s) */
+    private static final long INSET_REDRAW_NS = 8_333_333L;
+    private static final int[] insetPlayer = new int[4];
+    private static final double[] insetSunX = new double[4], insetSunY = new double[4];
+    private static final int[] insetSizeAt = new int[4];
+    private static final long[] insetDrawnAt = new long[4];
+    private static int insetReuses;
     private static final double INSET_SUN = 8.0;    // sun camera distance from the player's middle
     private static final double INSET_RADIUS = 16.0;
     private static final GpuTexture[] insetColor = new GpuTexture[INSET_MAX], insetDepth = new GpuTexture[INSET_MAX];
@@ -1076,8 +1083,27 @@ public final class PlayerShadows {
             RenderSystem.setProjectionMatrix(projSlice, com.mojang.blaze3d.ProjectionType.ORTHOGRAPHIC);
             modelView.set(view);
             PoseStack pose = new PoseStack();
+            long nowNs = System.nanoTime();
             for (net.minecraft.world.entity.player.Player p : near) {
                 if (insetCount >= INSET_MAX) break;
+                // inset-reuse-1: the map is locked to the body and poses only update at the avatar rate (120/s), so
+                // between redraws the last map is reused, slid along with the body's drawn position (exact for
+                // movement; pose and turning catch up at the next redraw). Same player in the slot, same sun step.
+                {
+                    int i = insetCount;
+                    double mx = net.minecraft.util.Mth.lerp(partialTick, p.xo, p.getX());
+                    double my = net.minecraft.util.Mth.lerp(partialTick, p.yo, p.getY()) + p.getBbHeight() * 0.5;
+                    double mz = net.minecraft.util.Mth.lerp(partialTick, p.zo, p.getZ());
+                    if (insetSun[i] != null && insetDepthView[i] != null && insetPlayer[i] == p.getId()
+                            && insetSunX[i] == sunX && insetSunY[i] == sunY && insetSizeAt[i] == insetBuiltSize
+                            && insetBuiltSize == QuasiumConfig.characterShadowSize
+                            && nowNs - insetDrawnAt[i] < INSET_REDRAW_NS) {
+                        insetSun[i] = new Vec3(mx + sunX * INSET_SUN, my + sunY * INSET_SUN, mz);
+                        insetCount++;
+                        insetReuses++;
+                        continue;
+                    }
+                }
                 // extracted as the main view extracts it (the same parts the body pass sees)
                 EntityRenderState state = erd.extractEntity(p, partialTick);
                 if (state == null) continue;
@@ -1119,6 +1145,11 @@ public final class PlayerShadows {
                     frame.close();
                 }
                 insetSun[i] = sunPos;
+                insetPlayer[i] = p.getId();
+                insetSunX[i] = sunX;
+                insetSunY[i] = sunY;
+                insetSizeAt[i] = insetBuiltSize;
+                insetDrawnAt[i] = nowNs;
                 insetCount++;
                 insetDraws++;
             }
@@ -1785,8 +1816,10 @@ public final class PlayerShadows {
             mapReuses = 0;
             double blockReads = BlockShadowMap.reads / secs;
             BlockShadowMap.reads = 0;
-            String chars = QuasiumConfig.characterShadows ? String.format(", character maps %.1f/frame", insetDraws / (double) Math.max(1, frames)) : ", character maps off";
+            String chars = QuasiumConfig.characterShadows ? String.format(", character maps %.1f drawn + %.1f reused/frame",
+                    insetDraws / (double) Math.max(1, frames), insetReuses / (double) Math.max(1, frames)) : ", character maps off";
             insetDraws = 0;
+            insetReuses = 0;
             chars += QuasiumConfig.entityShadows ? String.format(", far entities %d (%.0f redraws/s)", entFarCasters, entFarDraws / secs) : "";
             entFarDraws = 0;
             line = String.format("Shadows: on" + (lightIsMoon ? " (moon)" : "") + ", terrain " + near + farS + ", %.1f casters, player map reused %d%%" + chars + ", block map %.0f reads/s, CPU %.3f ms",
