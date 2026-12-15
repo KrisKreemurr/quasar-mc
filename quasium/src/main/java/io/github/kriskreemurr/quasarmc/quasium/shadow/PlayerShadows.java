@@ -241,6 +241,12 @@ public final class PlayerShadows {
                 java.util.function.Function<Object, Object[]> avatars = ignored -> litFrame(frameCamera);
                 g.getField("shadowProvider").set(null, avatars);
                 figuraLitDrewField = g.getField("drewLit");
+                try {
+                    java.util.function.Function<Object, Object[]> insets = PlayerShadows::litInsets;
+                    g.getField("insetProvider").set(null, insets);
+                } catch (Throwable ignored) {
+                    // a Quasar Figura without character maps on lit avatars: terrain shade only
+                }
             } catch (Throwable t) {
                 figuraLitDrewField = null; // stock Figura or an older Quasar Figura: bodies keep the Classic pass
             }
@@ -249,8 +255,40 @@ public final class PlayerShadows {
             try { litDrewField.setBoolean(null, false); } catch (Throwable ignored) {}
         }
         if (figuraLitDrewField != null) {
-            try { figuraLitDrewField.setBoolean(null, false); } catch (Throwable ignored) {}
+            try {
+                litAvatarsLastFrame = figuraLitDrewField.getBoolean(null);
+                figuraLitDrewField.setBoolean(null, false);
+            } catch (Throwable ignored) {}
         }
+    }
+
+    /// Quasar Figura drew lit avatars last frame (so it will this frame too): their character maps are needed early
+    private static boolean litAvatarsLastFrame;
+
+    private static boolean litAvatarsExpected() {
+        return QuasiumConfig.litShadows && figuraLitDrewField != null && litAvatarsLastFrame;
+    }
+
+    /** Quasar Figura asks this while drawing lit avatars: the uniforms with this frame's character maps, and the maps. */
+    private static Object[] litInsets(Object ignored) {
+        if (!QuasiumConfig.litShadows || insetCount <= 0 || frameCamera == null || frameCamera.pos == null
+                || sampler == null || depthView == null || mapProj == null) return null;
+        Minecraft mc = Minecraft.getInstance();
+        RenderTarget target = mc.gameRenderer.mainRenderTarget();
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        Matrix4f inv = new Matrix4f(frameCamera.projectionMatrix).mul(frameCamera.viewRotationMatrix).invert();
+        GpuBufferSlice uniforms;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer ub = stack.calloc(1024);
+            writeUniforms(ub, frameCamera.pos, inv, target.width, target.height, 1f);
+            uniforms = encoder.transientMemory().uploadGpu(ub, 256, GpuBuffer.USAGE_UNIFORM);
+        }
+        Object[] out = new Object[6];
+        out[0] = uniforms;
+        for (int i = 0; i < INSET_MAX && i < 4; i++)
+            out[1 + i] = i < insetCount && insetDepthView[i] != null ? insetDepthView[i] : depthView;
+        out[5] = sampler;
+        return out;
     }
 
     private static boolean figuraDrewLit() {
@@ -583,6 +621,17 @@ public final class PlayerShadows {
                 }
                 dataCleared = false;
             } else {
+                // lit-shadows-2c: GPU-drawn avatars shade their own bodies, and need the character maps (players'
+                // shadows on bodies, their own included) before they are drawn: from the main view's own build, now
+                if (litAvatarsExpected()) {
+                    setFiguraMainPose(true);
+                    try {
+                        drawInsets(mc, erd, level, main, cam, partialTick, device, encoder);
+                    } finally {
+                        setFiguraMainPose(false);
+                        setFiguraExtraPass(true);
+                    }
+                }
                 // the apply pass still binds the data images: keep them empty (cleared once, not every frame)
                 ensureData(device, w, h);
                 if (!dataCleared) {
