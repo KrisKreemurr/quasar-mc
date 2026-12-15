@@ -761,6 +761,7 @@ public final class PlayerShadows {
         ub.putFloat(720, insets).putFloat(724, 1f / insetBuiltSize).putFloat(728, 1f / (INSET_NEAR + INSET_FAR))
                 .putFloat(732, 1.5f * INSET_SPAN / 512f); // push-off kept at 512's: bigger maps add sharpness, not self-shadowing
         ub.putFloat(736, QuasiumConfig.playersInShade ? 1f : 0f);
+        ub.putFloat(744, QuasiumConfig.shadowDebug ? 1f : 0f); // uBody.z: Lit avatar shadow debug view
         boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
         if (entUse) {
             new Matrix4f(entFarProj).mul(entFarView).translate((float) (cam.x - entFarSun.x),

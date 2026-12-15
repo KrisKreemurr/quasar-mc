@@ -58,6 +58,8 @@ public final class QuasiumConfig {
     public static volatile boolean litShadows = true; // user 2026-12-15: "lit should be the default"
     /** Character shadow map size (pixels across the 4.5 blocks around each nearby player): 512 / 1024 / 2048. */
     public static volatile int characterShadowSize = 1024; // user 2026-12-15: 1024 "looks most normal", 2048 shows new artifacts
+    /** Debug: Lit avatars show what shades each pixel (red players, green terrain, blue turned away). Not saved. */
+    public static volatile boolean shadowDebug = false;
     public static final int[] CHARACTER_SHADOW_SIZES = {512, 1024, 2048};
     public static final int[] SHADOW_DISTANCES = {2, 4, 8, 16};
     /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */

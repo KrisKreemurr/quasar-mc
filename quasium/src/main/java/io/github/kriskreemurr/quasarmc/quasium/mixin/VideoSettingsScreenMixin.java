@@ -527,6 +527,16 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .width(150)
                 .build();
         this.list.addSmall(frameGen, characterShadows);
+        Button shadowDebug = Button.builder(quasium$shadowDebugLabel(), button -> {
+                    QuasiumConfig.shadowDebug = !QuasiumConfig.shadowDebug;
+                    button.setMessage(quasium$shadowDebugLabel());
+                })
+                .tooltip(Tooltip.create(Component.literal("Lit + GPU Avatars only, not saved. Bodies show what shades them: "
+                        + "red = players' shadows (your own body included), green = terrain and trees, "
+                        + "blue = side turned away from the sun, white = sunlit.")))
+                .width(150)
+                .build();
+        this.list.addSmall(shadowDebug, null);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -599,6 +609,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     private static Component quasium$entityShadowsLabel() {
         return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.entity_shadows"),
                 QuasiumConfig.entityShadows ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
+    }
+
+    @Unique
+    private static Component quasium$shadowDebugLabel() {
+        return CommonComponents.optionNameValue(Component.literal("Shadow Debug"),
+                QuasiumConfig.shadowDebug ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
     }
 
     @Unique
