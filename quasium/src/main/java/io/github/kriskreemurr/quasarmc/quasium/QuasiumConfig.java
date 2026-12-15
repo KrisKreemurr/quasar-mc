@@ -128,7 +128,7 @@ public final class QuasiumConfig {
             try {
                 int cs = Integer.parseInt(p.getProperty("characterShadowSize", "1024").trim());
                 characterShadowSize = cs >= 2048 ? 2048 : cs >= 1024 ? 1024 : 512;
-            } catch (NumberFormatException ignored) { characterShadowSize = 1024; // user 2026-12-15: 1024 "looks most normal", 2048 shows new artifacts }
+            } catch (NumberFormatException ignored) { characterShadowSize = 1024; }
             shadowDistance = Integer.parseInt(p.getProperty("shadowDistance", "8"));
             if (java.util.Arrays.stream(SHADOW_DISTANCES).noneMatch(d -> d == shadowDistance)) shadowDistance = 8;
             smoothCamera = clamp(Integer.parseInt(p.getProperty("smoothCamera", "1")), 0, 2);
