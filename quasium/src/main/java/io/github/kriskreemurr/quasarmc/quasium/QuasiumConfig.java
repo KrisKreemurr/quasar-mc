@@ -56,6 +56,9 @@ public final class QuasiumConfig {
     public static volatile int shadowDistance = 8;
     /** lit-shadows-1: sun shadows evaluated in the terrain shader (only sunlight dims) instead of a pass over the picture. */
     public static volatile boolean litShadows = false;
+    /** Character shadow map size (pixels across the 4.5 blocks around each nearby player): 512 / 1024 / 2048. */
+    public static volatile int characterShadowSize = 512;
+    public static final int[] CHARACTER_SHADOW_SIZES = {512, 1024, 2048};
     public static final int[] SHADOW_DISTANCES = {2, 4, 8, 16};
     /** Players are shadowed by players too (themselves included). Off: player shadows land on the world only. */
     public static volatile boolean selfShadows = false;
@@ -122,6 +125,10 @@ public final class QuasiumConfig {
             particleCulling = Boolean.parseBoolean(p.getProperty("particleCulling", "true"));
             mobMeshes = Boolean.parseBoolean(p.getProperty("mobMeshes", "true"));
             litShadows = Boolean.parseBoolean(p.getProperty("litShadows", "false"));
+            try {
+                int cs = Integer.parseInt(p.getProperty("characterShadowSize", "512").trim());
+                characterShadowSize = cs >= 2048 ? 2048 : cs >= 1024 ? 1024 : 512;
+            } catch (NumberFormatException ignored) { characterShadowSize = 512; }
             shadowDistance = Integer.parseInt(p.getProperty("shadowDistance", "8"));
             if (java.util.Arrays.stream(SHADOW_DISTANCES).noneMatch(d -> d == shadowDistance)) shadowDistance = 8;
             smoothCamera = clamp(Integer.parseInt(p.getProperty("smoothCamera", "1")), 0, 2);
@@ -162,6 +169,7 @@ public final class QuasiumConfig {
         p.setProperty("maxFullAvatars", Integer.toString(maxFullAvatars));
         p.setProperty("shadowDistance", Integer.toString(shadowDistance));
         p.setProperty("litShadows", Boolean.toString(litShadows));
+        p.setProperty("characterShadowSize", Integer.toString(characterShadowSize));
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("playersInShade", Boolean.toString(playersInShade));
         p.setProperty("characterShadows", Boolean.toString(characterShadows));

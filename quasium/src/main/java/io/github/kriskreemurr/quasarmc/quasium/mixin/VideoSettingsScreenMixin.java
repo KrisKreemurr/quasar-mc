@@ -512,7 +512,21 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .tooltip(Tooltip.create(Component.translatable("quasarmc_quasium.options.frame_gen.tooltip")))
                 .width(150)
                 .build();
-        this.list.addSmall(frameGen, null);
+        Button characterShadows = Button.builder(quasium$characterShadowLabel(), button -> {
+                    int[] sizes = QuasiumConfig.CHARACTER_SHADOW_SIZES;
+                    int next = sizes[0];
+                    for (int k = 0; k < sizes.length; k++)
+                        if (sizes[k] == QuasiumConfig.characterShadowSize) next = sizes[(k + 1) % sizes.length];
+                    QuasiumConfig.characterShadowSize = next;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$characterShadowLabel());
+                })
+                .tooltip(Tooltip.create(Component.literal("Sharpness of the shadow map that follows each nearby player "
+                        + "(up to 4): the shadows a body casts on itself and on other players. Higher keeps small parts "
+                        + "steadier and costs more GPU time with several players near.")))
+                .width(150)
+                .build();
+        this.list.addSmall(frameGen, characterShadows);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -585,6 +599,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     private static Component quasium$entityShadowsLabel() {
         return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.entity_shadows"),
                 QuasiumConfig.entityShadows ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
+    }
+
+    @Unique
+    private static Component quasium$characterShadowLabel() {
+        return CommonComponents.optionNameValue(Component.literal("Character Shadows"),
+                Component.literal(Integer.toString(QuasiumConfig.characterShadowSize)));
     }
 
     @Unique

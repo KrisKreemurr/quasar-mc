@@ -758,8 +758,8 @@ public final class PlayerShadows {
             new Matrix4f(insetProj).mul(insetView).translate((float) (cam.x - o.x), (float) (cam.y - o.y),
                     (float) (cam.z - o.z)).get(464 + 64 * i, ub);
         }
-        ub.putFloat(720, insets).putFloat(724, 1f / INSET_SIZE).putFloat(728, 1f / (INSET_NEAR + INSET_FAR))
-                .putFloat(732, 1.5f * INSET_SPAN / INSET_SIZE);
+        ub.putFloat(720, insets).putFloat(724, 1f / insetBuiltSize).putFloat(728, 1f / (INSET_NEAR + INSET_FAR))
+                .putFloat(732, 1.5f * INSET_SPAN / insetBuiltSize);
         ub.putFloat(736, QuasiumConfig.playersInShade ? 1f : 0f);
         boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
         if (entUse) {
@@ -1007,7 +1007,9 @@ public final class PlayerShadows {
     // were switched off). The map is a view from the sun, so it holds the player's whole shadow volume: a body any
     // distance down that shadow (another player standing in it) is shaded by it too. Only body pixels read these maps;
     // shadows on the ground stay on the world-snapped player map.
-    private static final int INSET_SIZE = 512, INSET_MAX = 4;
+    private static final int INSET_MAX = 4;
+    /** the size the character maps were made at (QuasiumConfig.characterShadowSize; remade when it changes) */
+    private static int insetBuiltSize = 512;
     private static final float INSET_SPAN = 4.5f;   // blocks across (a tall Figura avatar and its arms)
     private static final float INSET_NEAR = 4f;     // blocks of caster towards the sun from the player's middle
     private static final float INSET_FAR = 64f;     // how far behind the player its shadow can still land on a body
@@ -1065,11 +1067,22 @@ public final class PlayerShadows {
                 SubmitNodeStorage storage = new SubmitNodeStorage();
                 erd.submit(state, sunCam, state.x - sunPos.x, state.y - sunPos.y, state.z - sunPos.z, pose, storage);
                 int i = insetCount;
+                if (i == 0 && insetBuiltSize != QuasiumConfig.characterShadowSize) {
+                    // resolution changed in Video Settings: drop the old maps, they're remade below at the new size
+                    for (int k = 0; k < INSET_MAX; k++) {
+                        if (insetColorView[k] != null) insetColorView[k].close();
+                        if (insetDepthView[k] != null) insetDepthView[k].close();
+                        if (insetColor[k] != null) insetColor[k].close();
+                        if (insetDepth[k] != null) insetDepth[k].close();
+                        insetColorView[k] = null; insetDepthView[k] = null; insetColor[k] = null; insetDepth[k] = null;
+                    }
+                    insetBuiltSize = QuasiumConfig.characterShadowSize;
+                }
                 if (insetColor[i] == null) {
                     insetColor[i] = device.createTexture("quasium_character_shadow_color_" + i, usage, GpuFormat.RGBA8_UNORM,
-                            INSET_SIZE, INSET_SIZE, 1, 1);
+                            insetBuiltSize, insetBuiltSize, 1, 1);
                     insetDepth[i] = device.createTexture("quasium_character_shadow_depth_" + i, usage, GpuFormat.D32_FLOAT,
-                            INSET_SIZE, INSET_SIZE, 1, 1);
+                            insetBuiltSize, insetBuiltSize, 1, 1);
                     insetColorView[i] = device.createTextureView(insetColor[i]);
                     insetDepthView[i] = device.createTextureView(insetDepth[i]);
                 }
