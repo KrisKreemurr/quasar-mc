@@ -536,7 +536,16 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                         + "blue = side turned away from the sun, white = sunlit.")))
                 .width(150)
                 .build();
-        this.list.addSmall(shadowDebug, null);
+        Button ambientOcclusion = Button.builder(quasium$aoLabel(), button -> {
+                    QuasiumConfig.ambientOcclusion = !QuasiumConfig.ambientOcclusion;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$aoLabel());
+                })
+                .tooltip(Tooltip.create(Component.literal("Creases, corners and tucked-in spots darken, on everything "
+                        + "within 64 blocks (avatars, mobs, machines, furniture). Half resolution, main view only.")))
+                .width(150)
+                .build();
+        this.list.addSmall(shadowDebug, ambientOcclusion);
 
         this.list.addHeader(Component.translatable("quasarmc_quasium.options.color_header"));
         var saturation = new io.github.kriskreemurr.quasarmc.quasium.client.QuasiumSlider(150, "quasarmc_quasium.options.saturation", 0, 200,
@@ -609,6 +618,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     private static Component quasium$entityShadowsLabel() {
         return CommonComponents.optionNameValue(Component.translatable("quasarmc_quasium.options.entity_shadows"),
                 QuasiumConfig.entityShadows ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
+    }
+
+    @Unique
+    private static Component quasium$aoLabel() {
+        return CommonComponents.optionNameValue(Component.literal("Ambient Occlusion"),
+                QuasiumConfig.ambientOcclusion ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
     }
 
     @Unique
