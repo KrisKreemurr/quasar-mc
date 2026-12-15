@@ -376,6 +376,7 @@ public final class PlayerShadows {
         castingNext.clear();
         int casters = 0;
         boolean drew = false;
+        io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.begin(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.SHADOWS);
         try {
             setFiguraExtraPass(true);
             appliedThisFrame = false;
@@ -387,6 +388,7 @@ public final class PlayerShadows {
             Quasium.LOGGER.error("[Quasium] player shadows failed; turned off until restart", t);
         } finally {
             setFiguraExtraPass(false);
+            io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.end(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.SHADOWS);
         }
         // night, rain, Nether, under a roof: vanilla's blob comes back
         casting = drew ? java.util.Set.copyOf(castingNext) : java.util.Set.of();
@@ -665,6 +667,15 @@ public final class PlayerShadows {
     private static void playersInShade(CameraRenderState main) {
         if (failed || !appliedThisFrame || main == null || main.pos == null) return;
         if (!aBlockOn && !QuasiumConfig.characterShadows) return;
+        io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.begin(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.BODY_SHADE);
+        try {
+            playersInShadeImpl(main);
+        } finally {
+            io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.end(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.BODY_SHADE);
+        }
+    }
+
+    private static void playersInShadeImpl(CameraRenderState main) {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null || mc.level != aLevel) return;
@@ -1028,6 +1039,16 @@ public final class PlayerShadows {
                                    Vec3 cam, float partialTick, GpuDevice device, CommandEncoder encoder) {
         insetCount = 0;
         if (!QuasiumConfig.characterShadows) return;
+        io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.begin(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.CHARACTER_MAPS);
+        try {
+            drawInsetsImpl(mc, erd, level, main, cam, partialTick, device, encoder);
+        } finally {
+            io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.end(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.CHARACTER_MAPS);
+        }
+    }
+
+    private static void drawInsetsImpl(Minecraft mc, EntityRenderDispatcher erd, ClientLevel level, CameraRenderState main,
+                                       Vec3 cam, float partialTick, GpuDevice device, CommandEncoder encoder) {
         List<net.minecraft.world.entity.player.Player> near = new java.util.ArrayList<>();
         for (net.minecraft.world.entity.player.Player p : level.players()) {
             if (p.isRemoved() || p.isSpectator() || p.isInvisible()) continue;
@@ -1374,9 +1395,11 @@ public final class PlayerShadows {
     private static void drawTerrainMap(TerrainMap m, CameraRenderState main, Vec3 cam, GpuDevice device,
                                        CommandEncoder encoder) {
         long t0 = System.nanoTime();
+        io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.begin(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.TERRAIN_MAPS);
         try {
             drawTerrainMapImpl(m, main, cam, device, encoder);
         } finally {
+            io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.end(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.TERRAIN_MAPS);
             long dt = System.nanoTime() - t0;
             if (m == far) { farRedraws++; farRedrawNs += dt; } else { nearRedraws++; nearRedrawNs += dt; }
         }

@@ -32,6 +32,7 @@ public class LevelRendererMixin {
     @Inject(method = "render", at = @At("HEAD"))
     private void quasium$captureCamera(CallbackInfo ci, @Local(argsOnly = true) CameraRenderState camera) {
         QuasiumState.beginFrame(camera.pos);
+        io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.beginFrame();
         io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.beginFrame(camera);
     }
 
@@ -39,7 +40,10 @@ public class LevelRendererMixin {
     @Inject(method = "render", at = @At("TAIL"))
     private void quasium$playerShadows(CallbackInfo ci, @Local(argsOnly = true) CameraRenderState camera) {
         io.github.kriskreemurr.quasarmc.quasium.shadow.PlayerShadows.endOfWorld(camera);
+        io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.begin(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.AO);
         io.github.kriskreemurr.quasarmc.quasium.shadow.AmbientOcclusion.render(camera);
+        io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.end(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.AO);
+        io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.end(io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.WORLD);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
