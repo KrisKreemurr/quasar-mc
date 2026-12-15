@@ -15,6 +15,16 @@ import java.util.Map;
  */
 public final class HitchLogger {
     private static final long SAMPLE_AFTER_NANOS = 25_000_000L;
+    /**
+     * spike-summary-1: frames of SPIKE_MS or more (the 10-20 ms stutters while moving, far below the hitch log) are
+     * sampled from SPIKE_SAMPLE_MS on; their samples are pooled and the top stacks logged every 10 s. One such frame
+     * only gives a few samples, so only the pooled picture says where they go.
+     */
+    private static final long SPIKE_NANOS = 8_000_000L, SPIKE_SAMPLE_NANOS = 5_000_000L;
+    private static final Map<String, Integer> spikeCounts = new HashMap<>();
+    private static final Map<String, String> spikeExample = new HashMap<>();
+    private static int spikeFrames, spikeSamples;
+    private static long spikeWindowStart, spikeMsSum;
     private static final int MAX_SAMPLES = 400;
     private static final int SIG_FRAMES = 7;
 
@@ -38,7 +48,33 @@ public final class HitchLogger {
         long ended = frameId;
         frameStart = now;
         frameId = ended + 1;
-        if (dt < limitMs * 1_000_000L || dt > 2_000_000_000L) return;
+        if (spikeWindowStart == 0) spikeWindowStart = now;
+        if (dt >= SPIKE_NANOS && dt < 2_000_000_000L) {
+            List<StackTraceElement[]> spike = null;
+            synchronized (LOCK) {
+                if (samplesFrame == ended && !samples.isEmpty()) spike = new ArrayList<>(samples);
+            }
+            spikeFrames++;
+            spikeMsSum += dt / 1_000_000L;
+            if (spike != null) for (StackTraceElement[] st : spike) {
+                String key = signature(st, 6);
+                spikeCounts.merge(key, 1, Integer::sum);
+                spikeExample.putIfAbsent(key, signature(st, 24));
+                spikeSamples++;
+            }
+        }
+        if (now - spikeWindowStart >= 10_000_000_000L) {
+            if (spikeSamples > 0) reportSpikes();
+            spikeCounts.clear();
+            spikeExample.clear();
+            spikeFrames = spikeSamples = 0;
+            spikeMsSum = 0;
+            spikeWindowStart = now;
+        }
+        if (dt < limitMs * 1_000_000L || dt > 2_000_000_000L) {
+            synchronized (LOCK) { samples.clear(); }
+            return;
+        }
         List<StackTraceElement[]> got;
         synchronized (LOCK) {
             if (samplesFrame != ended || samples.isEmpty()) return;
@@ -73,7 +109,7 @@ public final class HitchLogger {
             Thread rt = renderThread;
             if (rt == null || QuasiumConfig.hitchLogMs <= 0) continue;
             long id = frameId;
-            if (System.nanoTime() - frameStart < SAMPLE_AFTER_NANOS) continue;
+            if (System.nanoTime() - frameStart < SPIKE_SAMPLE_NANOS) continue;
             StackTraceElement[] st = rt.getStackTrace();
             synchronized (LOCK) {
                 if (frameId != id) continue; // the frame ended while sampling
@@ -98,7 +134,7 @@ public final class HitchLogger {
         top.sort((a, b) -> b.getValue() - a.getValue());
         StringBuilder sb = new StringBuilder();
         sb.append(String.format("Hitch: frame took %.1f ms; render thread sampled %d times after %d ms",
-                dt / 1e6, got.size(), SAMPLE_AFTER_NANOS / 1_000_000));
+                dt / 1e6, got.size(), SPIKE_SAMPLE_NANOS / 1_000_000));
         if (suppressed > 0) sb.append(String.format(" (%d more hitches in the last second not logged)", suppressed));
         suppressed = 0;
         for (int i = 0; i < Math.min(3, top.size()); i++) {
@@ -108,6 +144,23 @@ public final class HitchLogger {
         if (!top.isEmpty()) {
             sb.append("\n  most common stack:");
             sb.append(signature(example.get(top.get(0).getKey()), 30).replace(" < ", "\n      < "));
+        }
+        Quasium.LOGGER.warn(sb.toString());
+    }
+
+    private static void reportSpikes() {
+        List<Map.Entry<String, Integer>> top = new ArrayList<>(spikeCounts.entrySet());
+        top.sort((a, b) -> b.getValue() - a.getValue());
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format("Spike summary (last 10 s): %d frames of 8 ms or more (avg %.1f ms), %d render-thread samples taken after 5 ms; top:",
+                spikeFrames, spikeMsSum / (double) Math.max(1, spikeFrames), spikeSamples));
+        for (int i = 0; i < Math.min(8, top.size()); i++) {
+            Map.Entry<String, Integer> e = top.get(i);
+            sb.append(String.format("%n  %3.0f%%  %s", 100.0 * e.getValue() / spikeSamples, e.getKey()));
+        }
+        for (int i = 0; i < Math.min(3, top.size()); i++) {
+            sb.append(String.format("%n  stack #%d:%n      ", i + 1))
+                    .append(spikeExample.get(top.get(i).getKey()).replace(" < ", "\n      < "));
         }
         Quasium.LOGGER.warn(sb.toString());
     }
