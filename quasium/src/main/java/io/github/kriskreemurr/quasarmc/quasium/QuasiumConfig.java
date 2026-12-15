@@ -55,7 +55,7 @@ public final class QuasiumConfig {
     /** How far block shadows reach, in chunks: 2 / 4 (near map only) or 8 / 16 (plus a coarse far cascade). */
     public static volatile int shadowDistance = 8;
     /** lit-shadows-1: sun shadows evaluated in the terrain shader (only sunlight dims) instead of a pass over the picture. */
-    public static volatile boolean litShadows = false;
+    public static volatile boolean litShadows = true; // user 2026-12-15: "lit should be the default"
     /** Character shadow map size (pixels across the 4.5 blocks around each nearby player): 512 / 1024 / 2048. */
     public static volatile int characterShadowSize = 1024; // user 2026-12-15: 1024 "looks most normal", 2048 shows new artifacts
     public static final int[] CHARACTER_SHADOW_SIZES = {512, 1024, 2048};
@@ -124,7 +124,7 @@ public final class QuasiumConfig {
             try { maxFullAvatars = Math.max(0, Math.min(32, Integer.parseInt(p.getProperty("maxFullAvatars", "8").trim()))); } catch (NumberFormatException ignored) { maxFullAvatars = 8; }
             particleCulling = Boolean.parseBoolean(p.getProperty("particleCulling", "true"));
             mobMeshes = Boolean.parseBoolean(p.getProperty("mobMeshes", "true"));
-            litShadows = Boolean.parseBoolean(p.getProperty("litShadows", "false"));
+            litShadows = Boolean.parseBoolean(p.getProperty("litShadows", "true"));
             try {
                 int cs = Integer.parseInt(p.getProperty("characterShadowSize", "1024").trim());
                 characterShadowSize = cs >= 2048 ? 2048 : cs >= 1024 ? 1024 : 512;

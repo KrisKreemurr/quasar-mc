@@ -759,7 +759,7 @@ public final class PlayerShadows {
                     (float) (cam.z - o.z)).get(464 + 64 * i, ub);
         }
         ub.putFloat(720, insets).putFloat(724, 1f / insetBuiltSize).putFloat(728, 1f / (INSET_NEAR + INSET_FAR))
-                .putFloat(732, 1.5f * INSET_SPAN / insetBuiltSize);
+                .putFloat(732, 1.5f * INSET_SPAN / 512f); // push-off kept at 512's: bigger maps add sharpness, not self-shadowing
         ub.putFloat(736, QuasiumConfig.playersInShade ? 1f : 0f);
         boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
         if (entUse) {
