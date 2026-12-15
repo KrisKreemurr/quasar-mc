@@ -373,6 +373,11 @@ public final class PlayerShadows {
                 if ((player ? p.distanceToSqr(cam) : p.getBoundingBox().distanceToSqr(cam)) > r2) continue;
                 // without block shadows a player in shade would cast onto shaded ground; with them, the shadows merge
                 if (!blockOn && !seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
+                // town-1: hidden from the camera (EntityCulling) AND under a roof = its shadow falls where you can't see
+                // it either; skip the build. Hidden but in the sun (behind a hill) still casts: that shadow may show.
+                if (blockOn && p != mc.getCameraEntity()
+                        && io.github.kriskreemurr.quasarmc.quasium.client.EntityCullingBridge.hidden(p)
+                        && !seesSun(level, p.getEyePosition(partialTick), sunX, sunY)) continue;
                 // impostor-shadows-1: a player shown as a card casts its card's silhouette, not a full avatar build
                 if (player && AvatarImpostors.submitShadowCard(p, partialTick, sunPos, sunX, sunY, pose, storage)) {
                     castingNext.add(p.getId());

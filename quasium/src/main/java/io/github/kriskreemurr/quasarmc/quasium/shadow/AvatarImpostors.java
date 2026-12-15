@@ -91,7 +91,7 @@ public final class AvatarImpostors {
     private static final java.util.Set<Integer> impostorIds = new java.util.HashSet<>();
 
     // F3
-    private static int statCards, statPlayers, statRenders, statDrawn, statShadowCards;
+    private static int statCards, statPlayers, statRenders, statDrawn, statShadowCards, statHidden;
     private static long statNs, windowStart;
     private static String line = "Impostors: off";
 
@@ -210,15 +210,27 @@ public final class AvatarImpostors {
         }
         statPlayers = others.size();
         others.sort(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(cam)));
+        // town-1: players EntityCulling sees no line of sight to (inside their houses) aren't drawn at all, so they get
+        // no full-avatar slot (a hidden neighbour no longer pushes someone visible down the street onto a card) and
+        // their card picture isn't refreshed. A hidden player keeps a tile it already has (it shows the moment they
+        // step into view, refreshed first since it's the most overdue) but never takes a new one.
         int full = 0;
         List<Player> cards = new ArrayList<>();
+        java.util.Set<Integer> hiddenIds = new java.util.HashSet<>();
         for (Player p : others) {
+            boolean hidden = io.github.kriskreemurr.quasarmc.quasium.client.EntityCullingBridge.hidden(p);
+            if (hidden) {
+                hiddenIds.add(p.getId());
+                if (TILES.containsKey(p.getId())) cards.add(p);
+                continue;
+            }
             if (full < QuasiumConfig.maxFullAvatars && p.distanceToSqr(cam) <= FULL_RADIUS * FULL_RADIUS) {
                 full++;
                 continue;
             }
             cards.add(p);
         }
+        statHidden = hiddenIds.size();
 
         // release tiles of players that are no longer cards
         java.util.Set<Integer> keep = new java.util.HashSet<>();
@@ -252,6 +264,10 @@ public final class AvatarImpostors {
                 if (free == null) continue; // atlas full: stays a full avatar
                 t = new Tile(free);
                 TILES.put(p.getId(), t);
+            }
+            if (hiddenIds.contains(p.getId())) { // town-1: out of sight, no new picture
+                if (t.valid) impostorIds.add(p.getId());
+                continue;
             }
             Vec3 mid = p.getPosition(partialTick).add(0, p.getBbHeight() * 0.5, 0);
             Vector3f dir = new Vector3f((float) (mid.x - cam.x), (float) (mid.y - cam.y), (float) (mid.z - cam.z));
@@ -382,8 +398,8 @@ public final class AvatarImpostors {
         line = failed ? "Impostors: FAILED (see log)"
                 : !QuasiumConfig.avatarImpostors ? "Impostors: off (avatarImpostors=false)"
                 : String.format(Locale.ROOT,
-                        "Impostors: %d of %d players as cards (max full %d), %.0f cards drawn/frame, %.0f card shadows/frame, %.0f refreshes/s, %d/%d tiles, %.3f ms/frame CPU",
-                        statCards, statPlayers, QuasiumConfig.maxFullAvatars, statDrawn / (double) Math.max(1, frameCount),
+                        "Impostors: %d of %d players as cards (max full %d, %d hidden by walls), %.0f cards drawn/frame, %.0f card shadows/frame, %.0f refreshes/s, %d/%d tiles, %.3f ms/frame CPU",
+                        statCards, statPlayers, QuasiumConfig.maxFullAvatars, statHidden, statDrawn / (double) Math.max(1, frameCount),
                         statShadowCards / (double) Math.max(1, frameCount),
                         statRenders / s, TILES.size(), GRID * GRID,
                         statNs / 1e6 / Math.max(1, frameCount));
