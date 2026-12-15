@@ -1009,7 +1009,7 @@ public final class PlayerShadows {
     // shadows on the ground stay on the world-snapped player map.
     private static final int INSET_MAX = 4;
     /** the size the character maps were made at (QuasiumConfig.characterShadowSize; remade when it changes) */
-    private static int insetBuiltSize = 512;
+    private static int insetBuiltSize = 1024;
     private static final float INSET_SPAN = 4.5f;   // blocks across (a tall Figura avatar and its arms)
     private static final float INSET_NEAR = 4f;     // blocks of caster towards the sun from the player's middle
     private static final float INSET_FAR = 64f;     // how far behind the player its shadow can still land on a body
