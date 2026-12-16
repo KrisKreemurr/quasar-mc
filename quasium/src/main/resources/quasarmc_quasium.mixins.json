@@ -36,6 +36,8 @@
     "PreparedGroupRecordMixin",
     "LevelRendererMobMeshMixin",
     "QuadParticleGroupCullMixin",
+    "RenderSectionBlockEntityMixin",
+    "LevelExtractorBlockEntitiesMixin",
     "ChannelAccessor",
     "SoundOptionsNoMusicMixin"
   ],

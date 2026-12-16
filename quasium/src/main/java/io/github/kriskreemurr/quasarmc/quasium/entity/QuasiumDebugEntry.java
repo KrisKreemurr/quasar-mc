@@ -32,6 +32,7 @@ public class QuasiumDebugEntry implements DebugScreenEntry {
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.shadow.AmbientOcclusion.debugLine());
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.f3Line());
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.particle.ParticleCulling.f3Line());
+        displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.world.BlockEntitySections.f3Line());
         displayer.addToGroup(GROUP, io.github.kriskreemurr.quasarmc.quasium.framegen.FrameGen.f3Line());
         String portals = portalLine();
         if (portals != null) displayer.addToGroup(GROUP, portals);
