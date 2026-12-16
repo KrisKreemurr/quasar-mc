@@ -9,6 +9,8 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 
 import io.github.kriskreemurr.quasarmc.core.world.QuasarWorldBorder;
+import io.github.kriskreemurr.quasarmc.core.world.TreeDensity;
+import net.neoforged.fml.config.ModConfig;
 
 /**
  * Quasar MC Core: shared code used by the other Quasar MC mods.
@@ -21,6 +23,7 @@ public class QuasarMCCore {
 
     public QuasarMCCore(IEventBus modEventBus, ModContainer modContainer) {
         QuasarWorldBorder.register();
+        modContainer.registerConfig(ModConfig.Type.LOCAL, TreeDensity.SPEC);
         LOGGER.info("Quasar MC Core loaded");
     }
 }
