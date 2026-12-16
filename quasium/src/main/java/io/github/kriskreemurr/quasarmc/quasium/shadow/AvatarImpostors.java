@@ -205,7 +205,7 @@ public final class AvatarImpostors {
         // who is a card: everyone but the nearest maxFullAvatars within 16 blocks (you are never a card)
         List<Player> others = new ArrayList<>();
         for (Player p : level.players()) {
-            if (p == self || p.isRemoved() || p.isSpectator() || p.isInvisible()) continue;
+            if (p == self || p.isRemoved() || p.isSpectator() || p.isInvisible() || PlayerShadows.fakeCamera(p)) continue;
             others.add(p);
         }
         statPlayers = others.size();

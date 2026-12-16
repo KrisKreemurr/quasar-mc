@@ -523,7 +523,7 @@ public final class PlayerShadows {
             for (Entity p : candidates) {
                 boolean player = p instanceof net.minecraft.world.entity.player.Player;
                 if (!player && !castsEntityShadow(p)) continue;
-                if (p.isRemoved() || p.isSpectator() || p.isInvisible()) continue;
+                if (p.isRemoved() || p.isSpectator() || p.isInvisible() || fakeCamera(p)) continue;
                 // big casters (trains, contraptions) by their nearest point, not their centre
                 if ((player ? p.distanceToSqr(cam) : p.getBoundingBox().distanceToSqr(cam)) > r2) continue;
                 // without block shadows a player in shade would cast onto shaded ground; with them, the shadows merge
@@ -1027,6 +1027,14 @@ public final class PlayerShadows {
     private static final float INSET_FAR = 64f;     // how far behind the player its shadow can still land on a body
     /** inset-reuse-1: redraw a character map at most this often (the avatar update rate, 120/s) */
     private static final long INSET_REDRAW_NS = 8_333_333L;
+    /**
+     * freecam-1: camera stand-ins that aren't real entities — Freecam's flying camera is a client-only fake player
+     * (negative entity id) and would cast a body shadow crawling through the air. Real entities never have id < 0.
+     */
+    static boolean fakeCamera(Entity e) {
+        return e.getId() < 0 || e.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("freecam");
+    }
+
     private static final int[] insetPlayer = new int[4];
     private static final double[] insetSunX = new double[4], insetSunY = new double[4];
     private static final int[] insetSizeAt = new int[4];
@@ -1058,7 +1066,7 @@ public final class PlayerShadows {
                                        Vec3 cam, float partialTick, GpuDevice device, CommandEncoder encoder) {
         List<net.minecraft.world.entity.player.Player> near = new java.util.ArrayList<>();
         for (net.minecraft.world.entity.player.Player p : level.players()) {
-            if (p.isRemoved() || p.isSpectator() || p.isInvisible()) continue;
+            if (p.isRemoved() || p.isSpectator() || p.isInvisible() || fakeCamera(p)) continue;
             if (p.distanceToSqr(cam) > INSET_RADIUS * INSET_RADIUS) continue;
             near.add(p);
         }
@@ -1197,7 +1205,7 @@ public final class PlayerShadows {
         double r = COVERAGE * 0.5 + 4.0;
         int n = 0;
         for (Entity p : level.players()) {
-            if (p.isRemoved() || p.isSpectator() || p.isInvisible() || p.distanceToSqr(cam) > r * r) continue;
+            if (p.isRemoved() || p.isSpectator() || p.isInvisible() || fakeCamera(p) || p.distanceToSqr(cam) > r * r) continue;
             // a card player's body isn't drawn: no data to write (and no full avatar build for it)
             if (AvatarImpostors.isImpostor(p)) continue;
             // only players actually on screen: the data is only read where they are visible
