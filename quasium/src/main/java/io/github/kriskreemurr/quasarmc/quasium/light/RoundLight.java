@@ -196,11 +196,16 @@ public final class RoundLight {
         // skipped (colours keep the last build's, brightness is vanilla for a few frames) and the section is
         // queued for a background rebuild. If that rebuild comes back on the render thread too (Fully Blocking,
         // nearby), it computes normally once.
+        // render-defer-2: always defer on the render thread (quick repeated edits and held lights used to fall back
+        // to computing here: 50 ms frames building next to a torch). Only Fully Blocking ("nearby" sections build on
+        // the render thread too) computes a section's second render-thread build, or it would never get round light.
         boolean onRender = net.minecraft.client.Minecraft.getInstance().isSameThread();
         long key = section.asLong();
+        boolean nearbyMode = onRender && net.minecraft.client.Minecraft.getInstance().options.prioritizeChunkUpdates().get()
+                == net.minecraft.client.PrioritizeChunkUpdates.NEARBY;
         if (!onRender) {
             DEFERRED.remove(key);
-        } else if (DEFER_ON_RENDER_THREAD && DynamicLights.sources().length == 0 && DEFERRED.add(key)) {
+        } else if (DEFER_ON_RENDER_THREAD && (!nearbyMode || DEFERRED.add(key))) {
             deferredBuilds.incrementAndGet();
             final int sx = section.x(), sy = section.y(), sz = section.z();
             net.minecraft.client.Minecraft.getInstance().execute(() -> {
