@@ -9,6 +9,9 @@ import net.neoforged.fml.common.Mod;
 public class QuasiumClient {
     public QuasiumClient(IEventBus modEventBus) {
         io.github.kriskreemurr.quasarmc.quasium.client.F3Snapshot.register(modEventBus);
+        // /jfr [seconds]: profile on demand (jfr-command-1)
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                io.github.kriskreemurr.quasarmc.quasium.client.ProfileCommand::register);
         // 26.4: F3 entries are a client registry, filled through the normal RegisterEvent
         modEventBus.addListener(net.neoforged.neoforge.registries.RegisterEvent.class, e -> e.register(
                 net.minecraft.client.core.registries.ClientRegistries.DEBUG_SCREEN_ENTRY,
