@@ -49,7 +49,12 @@ public final class HitchLogger {
         frameStart = now;
         frameId = ended + 1;
         if (spikeWindowStart == 0) spikeWindowStart = now;
-        if (dt >= SPIKE_NANOS && dt < 2_000_000_000L) {
+        // limiter-skip-1: a frame that waited in the frame limiter (menus, FPS cap) isn't slow work
+        boolean limited = limitedFrame == ended;
+        if (limited) {
+            synchronized (LOCK) { samples.clear(); }
+        }
+        if (!limited && dt >= SPIKE_NANOS && dt < 2_000_000_000L) {
             List<StackTraceElement[]> spike = null;
             synchronized (LOCK) {
                 if (samplesFrame == ended && !samples.isEmpty()) spike = new ArrayList<>(samples);
@@ -71,7 +76,7 @@ public final class HitchLogger {
             spikeMsSum = 0;
             spikeWindowStart = now;
         }
-        if (dt < limitMs * 1_000_000L || dt > 2_000_000_000L) {
+        if (limited || dt < limitMs * 1_000_000L || dt > 2_000_000_000L) {
             synchronized (LOCK) { samples.clear(); }
             return;
         }
@@ -87,6 +92,15 @@ public final class HitchLogger {
         }
         lastLog = now;
         report(dt, got);
+    }
+
+    private static volatile long limitedFrame = -1;
+
+    private static boolean inLimiter(StackTraceElement[] st) {
+        for (int i = 0; i < st.length && i < 6; i++) {
+            if (st[i].getClassName().endsWith("FramerateLimiter")) return true;
+        }
+        return false;
     }
 
     private static synchronized void start() {
@@ -111,6 +125,10 @@ public final class HitchLogger {
             long id = frameId;
             if (System.nanoTime() - frameStart < SPIKE_SAMPLE_NANOS) continue;
             StackTraceElement[] st = rt.getStackTrace();
+            if (inLimiter(st)) {
+                limitedFrame = id;
+                continue;
+            }
             synchronized (LOCK) {
                 if (frameId != id) continue; // the frame ended while sampling
                 if (samplesFrame != id) {

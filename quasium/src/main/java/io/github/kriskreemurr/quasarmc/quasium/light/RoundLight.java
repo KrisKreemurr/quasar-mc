@@ -98,6 +98,10 @@ public final class RoundLight {
     private static final Map<Object, LongAdder> seedsBySource = new ConcurrentHashMap<>();
     private static final Object MOVING = new Object();
     private static final AtomicLong flatLavaBuilds = new AtomicLong();
+    // render-defer-1 (see begin); -Dquasium.roundLightDefer=false computes on the render thread like before
+    private static final boolean DEFER_ON_RENDER_THREAD = !"false".equals(System.getProperty("quasium.roundLightDefer"));
+    private static final java.util.Set<Long> DEFERRED = ConcurrentHashMap.newKeySet();
+    private static final AtomicLong deferredBuilds = new AtomicLong();
     /** RenderSectionRegion's Level field, found by type (null: none, fall back to the client's level). */
     private static volatile java.lang.reflect.Field regionLevelField;
     private static volatile boolean regionLevelLooked;
@@ -186,9 +190,30 @@ public final class RoundLight {
             ColorBridge.submit(section, null, seq);
             return;
         }
+        // render-defer-1: Minecraft builds sections the player just changed on the render thread (Chunk Builder
+        // "Semi Blocking" / "Fully Blocking") so a placed block shows at once. Round light there cost 10-20 ms
+        // frames next to many lights (portal walls, glowstone). The mesh still builds now; the round light is
+        // skipped (colours keep the last build's, brightness is vanilla for a few frames) and the section is
+        // queued for a background rebuild. If that rebuild comes back on the render thread too (Fully Blocking,
+        // nearby), it computes normally once.
+        boolean onRender = net.minecraft.client.Minecraft.getInstance().isSameThread();
+        long key = section.asLong();
+        if (!onRender) {
+            DEFERRED.remove(key);
+        } else if (DEFER_ON_RENDER_THREAD && DynamicLights.sources().length == 0 && DEFERRED.add(key)) {
+            deferredBuilds.incrementAndGet();
+            final int sx = section.x(), sy = section.y(), sz = section.z();
+            net.minecraft.client.Minecraft.getInstance().execute(() -> {
+                var extractor = net.minecraft.client.Minecraft.getInstance().levelExtractor;
+                if (extractor != null) extractor.setSectionDirty(sx, sy, sz);
+            });
+            return;
+        } else if (onRender) {
+            DEFERRED.remove(key);
+        }
         long start = System.nanoTime();
         built.incrementAndGet();
-        if (Thread.currentThread() == renderThread) onRenderThread.incrementAndGet();
+        if (onRender) onRenderThread.incrementAndGet();
         try {
             boolean round = compute(w, section, region);
             if (w.capped) {
@@ -280,13 +305,13 @@ public final class RoundLight {
                 String topName = top == null ? "-" : top == MOVING ? "moving light"
                         : BuiltInRegistries.BLOCK.getKey((Block) top).getPath();
                 shownSplit = String.format(
-                        "Round light split: scan %.3f ms/build; per lit: spread %.2f, colors %.3f ms, %.1f lights, box %dk cells, 3-color %d%%, flat lava %d%%, capped %d%%; render thread %d/s; top light: %s (%d%%)",
+                        "Round light split: scan %.3f ms/build; per lit: spread %.2f, colors %.3f ms, %.1f lights, box %dk cells, 3-color %d%%, flat lava %d%%, capped %d%%; render thread %d/s (%d deferred); top light: %s (%d%%)",
                         sc / 1e6 / b,
                         l == 0 ? 0.0 : sp / 1e6 / l, l == 0 ? 0.0 : ex / 1e6 / l,
                         l == 0 ? 0.0 : (double) seeds / l, l == 0 ? 0 : Math.round(cells / 1000.0 / l),
                         l == 0 ? 0 : Math.round(100.0 * tri / l), l == 0 ? 0 : Math.round(100.0 * flat / l),
                         l == 0 ? 0 : Math.round(100.0 * capped / l),
-                        Math.round(rt / secs),
+                        Math.round(rt / secs), Math.round(deferredBuilds.getAndSet(0) / secs),
                         topName, allCount == 0 ? 0 : Math.round(100.0 * topCount / allCount));
             }
         }

@@ -86,7 +86,12 @@ public final class FrameStats {
         double workMs = workTotal / 1e6 / n;
         double gpuMs = io.github.kriskreemurr.quasarmc.quasium.debug.GpuTimers.worldAvgMs();
         String verdict = "";
-        if (gpuMs > 0) {
+        // capped-verdict-1: at a frame limit the "work" time includes the limiter wait, so don't blame the CPU
+        int cap = net.minecraft.client.Minecraft.getInstance().getFramerateLimitTracker().getFramerateLimit();
+        boolean capped = cap > 0 && cap < net.minecraft.client.Options.UNLIMITED_FRAMERATE_CUTOFF && 1000.0 / avgMs >= cap * 0.95;
+        if (gpuMs > 0 && capped) {
+            verdict = String.format(" | capped at %d FPS (GPU %.2f ms); set Max Framerate to Unlimited to measure", cap, gpuMs);
+        } else if (gpuMs > 0) {
             double d = workMs - gpuMs;
             verdict = String.format(" | CPU %.2f / GPU %.2f ms -> %s", workMs, gpuMs,
                     Math.abs(d) < 0.10 ? "balanced" : (d > 0 ? String.format("CPU-bound by %.2f ms", d) : String.format("GPU-bound by %.2f ms", -d)));
