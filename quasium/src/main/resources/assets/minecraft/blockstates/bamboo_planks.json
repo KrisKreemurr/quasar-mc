@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/bamboo_planks"
+      },
+      {
+        "model": "minecraft:block/bamboo_planks2"
+      },
+      {
+        "model": "minecraft:block/bamboo_planks3"
+      },
+      {
+        "model": "minecraft:block/bamboo_planks4"
+      }
+    ]
+  }
+}
