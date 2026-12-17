@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/brown_concrete_powder"
+      },
+      {
+        "model": "minecraft:block/brown_concrete_powder2"
+      },
+      {
+        "model": "minecraft:block/brown_concrete_powder3"
+      },
+      {
+        "model": "minecraft:block/brown_concrete_powder4"
+      }
+    ]
+  }
+}
