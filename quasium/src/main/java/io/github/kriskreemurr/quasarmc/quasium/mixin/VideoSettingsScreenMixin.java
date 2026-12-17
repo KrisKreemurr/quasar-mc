@@ -536,6 +536,17 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .width(150)
                 .build();
         this.list.addSmall(frameGen, characterShadows);
+        Button selfShadows = Button.builder(quasium$selfShadowLabel(), button -> {
+                    QuasiumConfig.characterSelfShadows = !QuasiumConfig.characterSelfShadows;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$selfShadowLabel());
+                })
+                .tooltip(Tooltip.create(Component.literal("A body's shadow on itself: arms on the chest, hair on the back. "
+                        + "Off keeps the shadows other players cast on you. Needs Shadow Method: Lit and Character "
+                        + "Shadows on.")))
+                .width(150)
+                .build();
+        this.list.addSmall(selfShadows, null);
         Button shadowDebug = Button.builder(quasium$shadowDebugLabel(), button -> {
                     QuasiumConfig.shadowDebug = !QuasiumConfig.shadowDebug;
                     button.setMessage(quasium$shadowDebugLabel());
@@ -639,6 +650,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     private static Component quasium$shadowDebugLabel() {
         return CommonComponents.optionNameValue(Component.literal("Shadow Debug"),
                 QuasiumConfig.shadowDebug ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
+    }
+
+    @Unique
+    private static Component quasium$selfShadowLabel() {
+        return CommonComponents.optionNameValue(Component.literal("Self Shadows"),
+                QuasiumConfig.characterSelfShadows ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
     }
 
     @Unique

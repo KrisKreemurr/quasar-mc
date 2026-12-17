@@ -773,6 +773,15 @@ public final class PlayerShadows {
                 .putFloat(732, 1.5f * INSET_SPAN / 512f); // push-off kept at 512's: bigger maps add sharpness, not self-shadowing
         ub.putFloat(736, QuasiumConfig.playersInShade ? 1f : 0f);
         ub.putFloat(744, QuasiumConfig.shadowDebug ? 1f : 0f); // uBody.z: Lit avatar shadow debug view
+        // uBody.w: 1 = skip a body's own character map (self-shadow-toggle-1); bodies at 832 (vec4 x4), radii at 896
+        ub.putFloat(748, QuasiumConfig.characterSelfShadows ? 0f : 1f);
+        for (int i = 0; i < insets; i++) {
+            Vec3 m = insetMid[i];
+            if (m == null) continue;
+            ub.putFloat(832 + 16 * i, (float) (m.x - cam.x)).putFloat(836 + 16 * i, (float) (m.y - cam.y))
+                    .putFloat(840 + 16 * i, (float) (m.z - cam.z)).putFloat(844 + 16 * i, insetHalfH[i]);
+            ub.putFloat(896 + 4 * i, insetRad[i]);
+        }
         boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
         if (entUse) {
             new Matrix4f(entFarProj).mul(entFarView).translate((float) (cam.x - entFarSun.x),
@@ -1047,6 +1056,10 @@ public final class PlayerShadows {
     private static final GpuTextureView[] insetColorView = new GpuTextureView[INSET_MAX];
     private static final GpuTextureView[] insetDepthView = new GpuTextureView[INSET_MAX];
     private static final Vec3[] insetSun = new Vec3[INSET_MAX];
+    /** self-shadow-toggle-1: each map's body (centre, half height, radius) so lit avatars can skip their own map */
+    private static final Vec3[] insetMid = new Vec3[INSET_MAX];
+    private static final float[] insetHalfH = new float[INSET_MAX];
+    private static final float[] insetRad = new float[INSET_MAX];
     private static Matrix4f insetView, insetProj;
     private static int insetCount;
     private static long insetDraws;
@@ -1103,6 +1116,11 @@ public final class PlayerShadows {
                     double mx = net.minecraft.util.Mth.lerp(partialTick, p.xo, p.getX());
                     double my = net.minecraft.util.Mth.lerp(partialTick, p.yo, p.getY()) + p.getBbHeight() * 0.5;
                     double mz = net.minecraft.util.Mth.lerp(partialTick, p.zo, p.getZ());
+                    // the body's own space: hitbox plus room for hair, held items and arms out (Figura avatars and
+                    // Pehkui-scaled players included through the hitbox size)
+                    insetMid[i] = new Vec3(mx, my, mz);
+                    insetHalfH[i] = p.getBbHeight() * 0.5f + 0.35f;
+                    insetRad[i] = p.getBbWidth() * 0.5f + 0.55f;
                     if (insetSun[i] != null && insetDepthView[i] != null && insetPlayer[i] == p.getId()
                             && insetSunX[i] == sunX && insetSunY[i] == sunY && insetSizeAt[i] == insetBuiltSize
                             && insetBuiltSize == QuasiumConfig.characterShadowSize

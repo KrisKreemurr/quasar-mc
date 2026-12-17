@@ -70,6 +70,9 @@ public final class QuasiumConfig {
     public static volatile boolean playersInShade = true;
     /** Players' shadows on players (their own and each other's), from a sharp shadow map that follows each player. */
     public static volatile boolean characterShadows = true;
+    /** self-shadow-toggle-1: a body's own character shadow (arms on the chest, hair on the back). Off keeps the
+     *  shadows other players cast on it. Lit avatars only. */
+    public static volatile boolean characterSelfShadows = true;
     /** Smooth camera (Voices of the Void style): 0 off, 1 snappy, 2 smooth. */
     public static volatile int smoothCamera = 1;
     /** Vanilla background music (menus, overworld, Nether...). Off: music only comes from jukeboxes/discs. Config file only. */
@@ -140,6 +143,7 @@ public final class QuasiumConfig {
             selfShadows = Boolean.parseBoolean(p.getProperty("selfShadows", "false"));
             playersInShade = Boolean.parseBoolean(p.getProperty("playersInShade", "true"));
             characterShadows = Boolean.parseBoolean(p.getProperty("characterShadows", "true"));
+            characterSelfShadows = Boolean.parseBoolean(p.getProperty("characterSelfShadows", "true"));
             backgroundMusic = Boolean.parseBoolean(p.getProperty("backgroundMusic", "false"));
             jukeboxFilter = Boolean.parseBoolean(p.getProperty("jukeboxFilter", "true"));
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
@@ -179,6 +183,7 @@ public final class QuasiumConfig {
         p.setProperty("selfShadows", Boolean.toString(selfShadows));
         p.setProperty("playersInShade", Boolean.toString(playersInShade));
         p.setProperty("characterShadows", Boolean.toString(characterShadows));
+        p.setProperty("characterSelfShadows", Boolean.toString(characterSelfShadows));
         p.setProperty("smoothCamera", Integer.toString(smoothCamera));
         p.setProperty("backgroundMusic", Boolean.toString(backgroundMusic));
         p.setProperty("jukeboxFilter", Boolean.toString(jukeboxFilter));
