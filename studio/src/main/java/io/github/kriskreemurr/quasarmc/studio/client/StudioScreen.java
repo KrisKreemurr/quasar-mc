@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -140,7 +142,7 @@ public class StudioScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double x = event.x(), y = event.y();
-        if (event.button() == 0) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             for (int i = hits.size() - 1; i >= 0; i--) {
                 Hit h = hits.get(i);
                 if (h.contains(x, y)) {
@@ -153,7 +155,7 @@ public class StudioScreen extends Screen {
             openMenu = -1;
             return true;
         }
-        if (inViewport(x, y) && event.button() == 1) {
+        if (inViewport(x, y) && event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             // Right-click hold: mouse look. The raw cursor position is where it comes back to.
             var w = minecraft.getWindow();
             StudioLook.begin(minecraft, x * w.getScreenWidth() / w.getGuiScaledWidth(), y * w.getScreenHeight() / w.getGuiScaledHeight());
@@ -164,7 +166,7 @@ public class StudioScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == 1 && StudioLook.looking()) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && StudioLook.looking()) {
             StudioLook.end(minecraft);
             return true;
         }
