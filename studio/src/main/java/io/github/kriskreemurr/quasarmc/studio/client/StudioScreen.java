@@ -66,7 +66,6 @@ public class StudioScreen extends Screen {
     private List<Hit> building = new ArrayList<>();
     private int openMenu = -1;
     private int menuDropX, menuDropY, menuDropW;
-    private boolean rotating;
     private boolean hidHud;
     private int mx, my;
 
@@ -92,6 +91,7 @@ public class StudioScreen extends Screen {
     public void removed() {
         Minecraft mc = Minecraft.getInstance();
         if (hidHud && mc.gui.hud.isHidden()) mc.gui.hud.toggle();
+        StudioLook.end(mc);
         StudioCamera.stop(mc);
     }
 
@@ -153,8 +153,10 @@ public class StudioScreen extends Screen {
             openMenu = -1;
             return true;
         }
-        if (inViewport(x, y) && event.button() == 0) {
-            rotating = true;
+        if (inViewport(x, y) && event.button() == 1) {
+            // Right-click hold: mouse look. The raw cursor position is where it comes back to.
+            var w = minecraft.getWindow();
+            StudioLook.begin(minecraft, x * w.getScreenWidth() / w.getGuiScaledWidth(), y * w.getScreenHeight() / w.getGuiScaledHeight());
             return true;
         }
         return inViewport(x, y) || super.mouseClicked(event, doubleClick);
@@ -162,18 +164,11 @@ public class StudioScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == 0) rotating = false;
-        return super.mouseReleased(event);
-    }
-
-    @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (rotating) {
-            double s = minecraft.getWindow().getGuiScale() * sensitivity();
-            StudioCamera.turn(dx * s, dy * s);
+        if (event.button() == 1 && StudioLook.looking()) {
+            StudioLook.end(minecraft);
             return true;
         }
-        return super.mouseDragged(event, dx, dy);
+        return super.mouseReleased(event);
     }
 
     /** Matches vanilla mouse-look feel (same curve as the sensitivity slider). */
@@ -207,6 +202,7 @@ public class StudioScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g) {
+        StudioLook.apply(sensitivity());
         mx = g.mouseX();
         my = g.mouseY();
         building = new ArrayList<>();
@@ -442,7 +438,7 @@ public class StudioScreen extends Screen {
         int y0 = height - STATUS_H;
         g.fill(0, y0, width, height, C_BAR);
         g.fill(0, y0, width, y0 + 1, C_BORDER);
-        String hint = "LMB drag - Look   WASD / Space / Shift - Fly (through blocks)   Scroll - Speed";
+        String hint = "RMB hold - Look   WASD / Space / Shift - Fly (through blocks)   Scroll - Speed";
         g.text(font, font.plainSubstrByWidth(hint, width / 2), 4, y0 + 2, C_DIM, false);
 
         StringBuilder sb = new StringBuilder();
@@ -465,7 +461,7 @@ public class StudioScreen extends Screen {
         String[] lines = {
                 "Quasar Studio - controls",
                 "",
-                "Left drag in the world: look around",
+                "Hold right-click in the world: look around",
                 "W A S D: fly    Space / Shift: up / down",
                 "Ctrl (sprint): faster    Scroll: fly speed",
                 "The camera flies through blocks; your body",

@@ -4,7 +4,8 @@
   "package": "io.github.kriskreemurr.quasarmc.studio.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "LevelExtractorHideMixin"
+    "LevelExtractorHideMixin",
+    "MouseHandlerLookMixin"
   ],
   "injectors": {
     "defaultRequire": 1
