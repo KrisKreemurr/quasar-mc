@@ -97,5 +97,14 @@
   "block.quasarmc_unbound.red_brick_stairs": "Red Brick Stairs",
   "block.quasarmc_unbound.black_bricks": "Black Bricks",
   "block.quasarmc_unbound.black_brick_slab": "Black Brick Slab",
-  "block.quasarmc_unbound.black_brick_stairs": "Black Brick Stairs"
+  "block.quasarmc_unbound.black_brick_stairs": "Black Brick Stairs",
+  "block.quasarmc_unbound.gold_inlaid_lapis_tiles": "Gold-Inlaid Lapis Tiles",
+  "block.quasarmc_unbound.gold_inlaid_lapis_tile_slab": "Gold-Inlaid Lapis Tile Slab",
+  "block.quasarmc_unbound.gold_inlaid_lapis_tile_stairs": "Gold-Inlaid Lapis Tile Stairs",
+  "block.quasarmc_unbound.lapis_bricks": "Lapis Bricks",
+  "block.quasarmc_unbound.lapis_brick_slab": "Lapis Brick Slab",
+  "block.quasarmc_unbound.lapis_brick_stairs": "Lapis Brick Stairs",
+  "block.quasarmc_unbound.polished_lapis_panel": "Polished Lapis Panel",
+  "block.quasarmc_unbound.polished_lapis_panel_slab": "Polished Lapis Panel Slab",
+  "block.quasarmc_unbound.polished_lapis_panel_stairs": "Polished Lapis Panel Stairs"
 }

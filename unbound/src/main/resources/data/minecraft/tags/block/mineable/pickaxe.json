@@ -60,6 +60,15 @@
     "quasarmc_unbound:brown_brick_stairs",
     "quasarmc_unbound:green_brick_stairs",
     "quasarmc_unbound:red_brick_stairs",
-    "quasarmc_unbound:black_brick_stairs"
+    "quasarmc_unbound:black_brick_stairs",
+    "quasarmc_unbound:gold_inlaid_lapis_tiles",
+    "quasarmc_unbound:gold_inlaid_lapis_tile_slab",
+    "quasarmc_unbound:gold_inlaid_lapis_tile_stairs",
+    "quasarmc_unbound:lapis_bricks",
+    "quasarmc_unbound:lapis_brick_slab",
+    "quasarmc_unbound:lapis_brick_stairs",
+    "quasarmc_unbound:polished_lapis_panel",
+    "quasarmc_unbound:polished_lapis_panel_slab",
+    "quasarmc_unbound:polished_lapis_panel_stairs"
   ]
 }

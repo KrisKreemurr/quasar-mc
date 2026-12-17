@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "quasarmc_unbound:polished_lapis_panel",
+  "result": {
+    "count": 1,
+    "id": "quasarmc_unbound:polished_lapis_panel_stairs"
+  }
+}

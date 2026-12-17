@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "quasarmc_unbound:block/gold_inlaid_lapis_tiles"
+      },
+      {
+        "model": "quasarmc_unbound:block/gold_inlaid_lapis_tiles2"
+      },
+      {
+        "model": "quasarmc_unbound:block/gold_inlaid_lapis_tiles3"
+      },
+      {
+        "model": "quasarmc_unbound:block/gold_inlaid_lapis_tiles4"
+      }
+    ]
+  }
+}

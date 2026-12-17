@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/outer_stairs",
+  "textures": {
+    "bottom": "quasarmc_unbound:block/gold_inlaid_lapis_tiles",
+    "top": "quasarmc_unbound:block/gold_inlaid_lapis_tiles",
+    "side": "quasarmc_unbound:block/gold_inlaid_lapis_tiles"
+  }
+}

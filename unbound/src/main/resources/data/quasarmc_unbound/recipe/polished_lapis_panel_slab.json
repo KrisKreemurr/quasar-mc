@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "#": "quasarmc_unbound:polished_lapis_panel"
+  },
+  "pattern": [
+    "###"
+  ],
+  "result": {
+    "count": 6,
+    "id": "quasarmc_unbound:polished_lapis_panel_slab"
+  }
+}

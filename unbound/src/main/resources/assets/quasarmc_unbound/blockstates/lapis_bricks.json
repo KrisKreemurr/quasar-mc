@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "quasarmc_unbound:block/lapis_bricks"
+      },
+      {
+        "model": "quasarmc_unbound:block/lapis_bricks2"
+      },
+      {
+        "model": "quasarmc_unbound:block/lapis_bricks3"
+      },
+      {
+        "model": "quasarmc_unbound:block/lapis_bricks4"
+      }
+    ]
+  }
+}

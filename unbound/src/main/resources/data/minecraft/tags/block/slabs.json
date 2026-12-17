@@ -16,6 +16,9 @@
     "quasarmc_unbound:brown_brick_slab",
     "quasarmc_unbound:green_brick_slab",
     "quasarmc_unbound:red_brick_slab",
-    "quasarmc_unbound:black_brick_slab"
+    "quasarmc_unbound:black_brick_slab",
+    "quasarmc_unbound:gold_inlaid_lapis_tile_slab",
+    "quasarmc_unbound:lapis_brick_slab",
+    "quasarmc_unbound:polished_lapis_panel_slab"
   ]
 }

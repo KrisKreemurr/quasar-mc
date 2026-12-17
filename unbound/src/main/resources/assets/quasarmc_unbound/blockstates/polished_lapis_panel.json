@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "quasarmc_unbound:block/polished_lapis_panel"
+      },
+      {
+        "model": "quasarmc_unbound:block/polished_lapis_panel2"
+      },
+      {
+        "model": "quasarmc_unbound:block/polished_lapis_panel3"
+      },
+      {
+        "model": "quasarmc_unbound:block/polished_lapis_panel4"
+      }
+    ]
+  }
+}

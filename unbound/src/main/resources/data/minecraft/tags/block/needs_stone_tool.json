@@ -10,6 +10,15 @@
     "quasarmc_unbound:weathered_copper_grate_pane",
     "quasarmc_unbound:waxed_weathered_copper_grate_pane",
     "quasarmc_unbound:oxidized_copper_grate_pane",
-    "quasarmc_unbound:waxed_oxidized_copper_grate_pane"
+    "quasarmc_unbound:waxed_oxidized_copper_grate_pane",
+    "quasarmc_unbound:gold_inlaid_lapis_tiles",
+    "quasarmc_unbound:gold_inlaid_lapis_tile_slab",
+    "quasarmc_unbound:gold_inlaid_lapis_tile_stairs",
+    "quasarmc_unbound:lapis_bricks",
+    "quasarmc_unbound:lapis_brick_slab",
+    "quasarmc_unbound:lapis_brick_stairs",
+    "quasarmc_unbound:polished_lapis_panel",
+    "quasarmc_unbound:polished_lapis_panel_slab",
+    "quasarmc_unbound:polished_lapis_panel_stairs"
   ]
 }
