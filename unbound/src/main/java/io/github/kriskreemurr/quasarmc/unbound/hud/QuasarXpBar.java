@@ -51,6 +51,7 @@ public final class QuasarXpBar {
     private static HudLayer bar(HudLayer vanilla, boolean background) {
         HudLayer lifted = QuasarHotbar.lifted(vanilla);
         return g -> {
+            if (net.minecraft.client.Minecraft.getInstance().gui.hud.isHidden()) return; // F1 / Quasar Studio: wrapped layers lose vanilla's hidden check
             Object active = activeBar();
             if (active instanceof ExperienceBar) {
                 drawXp(g, background);

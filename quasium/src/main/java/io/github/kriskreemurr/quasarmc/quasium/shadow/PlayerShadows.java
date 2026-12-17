@@ -1032,7 +1032,8 @@ public final class PlayerShadows {
      * (negative entity id) and would cast a body shadow crawling through the air. Real entities never have id < 0.
      */
     static boolean fakeCamera(Entity e) {
-        return e.getId() < 0 || e.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("freecam");
+        return e.getId() < 0 || io.github.kriskreemurr.quasarmc.core.render.HiddenEntities.isHidden(e.getId())
+                || e.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("freecam");
     }
 
     private static final int[] insetPlayer = new int[4];

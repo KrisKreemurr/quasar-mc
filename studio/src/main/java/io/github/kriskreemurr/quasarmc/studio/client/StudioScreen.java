@@ -4,9 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import com.mojang.blaze3d.platform.InputConstants;
-
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -15,12 +12,12 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The Quasar Studio editor shell: a menu strip on top, a tools panel on the left,
@@ -71,7 +68,6 @@ public class StudioScreen extends Screen {
     private int menuDropX, menuDropY, menuDropW;
     private boolean rotating;
     private boolean hidHud;
-    private float oldFlySpeed = -1;
     private int mx, my;
 
     static final String[] MENUS = {"File", "Edit", "Select", "View", "Tools", "Window", "Help"};
@@ -89,24 +85,14 @@ public class StudioScreen extends Screen {
             mc.gui.hud.toggle();
             hidHud = true;
         }
-        LocalPlayer p = mc.player;
-        if (p != null) {
-            Abilities a = p.getAbilities();
-            oldFlySpeed = a.getFlyingSpeed();
-            if (a.mayfly && !a.flying) {
-                a.flying = true;
-                p.onUpdateAbilities();
-            }
-            applySpeed();
-        }
+        StudioCamera.start(mc);
     }
 
     @Override
     public void removed() {
         Minecraft mc = Minecraft.getInstance();
         if (hidHud && mc.gui.hud.isHidden()) mc.gui.hud.toggle();
-        if (mc.player != null && oldFlySpeed > 0) mc.player.getAbilities().setFlyingSpeed(oldFlySpeed);
-        for (KeyMapping k : moveKeys()) k.setDown(false);
+        StudioCamera.stop(mc);
     }
 
     @Override
@@ -122,26 +108,14 @@ public class StudioScreen extends Screen {
     @Override
     public void tick() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.gameMode == null || mc.gameMode.getPlayerMode() != GameType.CREATIVE) {
+        if (mc.player == null || mc.gameMode == null || mc.gameMode.getPlayerMode() != GameType.CREATIVE
+                || StudioCamera.stale(mc)) {
             onClose();
             return;
         }
-        // Fly with the normal movement keys while the cursor is free.
-        for (KeyMapping k : moveKeys()) {
-            InputConstants.Key key = k.getKey();
-            k.setDown(key.getType() == InputConstants.Type.KEYBOARD && InputConstants.isKeyDown(key.getValue()));
-        }
-        applySpeed();
-    }
-
-    private KeyMapping[] moveKeys() {
-        var o = Minecraft.getInstance().options;
-        return new KeyMapping[] {o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keyJump, o.keyShift, o.keySprint};
-    }
-
-    private void applySpeed() {
-        LocalPlayer p = Minecraft.getInstance().player;
-        if (p != null && oldFlySpeed > 0) p.getAbilities().setFlyingSpeed(oldFlySpeed * speed);
+        // The free camera flies with the normal movement keys while the cursor is free;
+        // the player itself gets no input and stays put.
+        StudioCamera.tick(mc, speed);
     }
 
     // ------------------------------------------------------------------ input
@@ -194,9 +168,9 @@ public class StudioScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (rotating && minecraft.player != null) {
+        if (rotating) {
             double s = minecraft.getWindow().getGuiScale() * sensitivity();
-            minecraft.player.turn(dx * s, dy * s);
+            StudioCamera.turn(dx * s, dy * s);
             return true;
         }
         return super.mouseDragged(event, dx, dy);
@@ -219,7 +193,7 @@ public class StudioScreen extends Screen {
 
     static float clampSpeed(float s) {
         if (Math.abs(s - 1f) < 0.05f) return 1f;
-        return Math.max(0.25f, Math.min(6f, s));
+        return Math.max(0.25f, Math.min(8f, s));
     }
 
     private boolean inViewport(double x, double y) {
@@ -433,13 +407,13 @@ public class StudioScreen extends Screen {
         y = header(g, "World", x0, y, x1);
         g.text(font, "Time", x0 + PAD, y, C_DIM, false);
         y += 10;
-        int bw = (PANEL_W - PAD * 2 - 6) / 4;
+        int bw = (PANEL_W - PAD * 2 - 2) / 2;
         String[][] times = {{"Dawn", "0"}, {"Noon", "6000"}, {"Dusk", "12000"}, {"Night", "18000"}};
         for (int i = 0; i < times.length; i++) {
             String cmd = "time set " + times[i][1];
-            smallButton(g, times[i][0], x0 + PAD + i * (bw + 2), y, bw, () -> command(cmd));
+            smallButton(g, times[i][0], x0 + PAD + (i % 2) * (bw + 2), y + (i / 2) * 14, bw, () -> command(cmd));
         }
-        y += 16;
+        y += 30;
         g.text(font, "Weather", x0 + PAD, y, C_DIM, false);
         y += 10;
         bw = (PANEL_W - PAD * 2 - 4) / 3;
@@ -451,14 +425,11 @@ public class StudioScreen extends Screen {
         y += 18;
         g.text(font, "Player", x0 + PAD, y, C_DIM, false);
         y += 10;
-        Abilities a = p.getAbilities();
-        boolean flying = a.flying;
-        smallButton(g, flying ? "Flying" : "Walking", x0 + PAD, y, 50, () -> {
-            if (!a.mayfly) return;
-            a.flying = !a.flying;
-            p.onUpdateAbilities();
+        // The body stays where Studio was opened; this moves it to the camera (needs op, like /tp).
+        smallButton(g, "Bring me here", x0 + PAD, y, PANEL_W - PAD * 2, () -> {
+            Vec3 c = StudioCamera.position();
+            if (c != null) command(String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f", c.x, c.y - p.getEyeHeight(), c.z));
         });
-        g.text(font, String.format(Locale.ROOT, "%.2fx", speed), x0 + PAD + 56, y + 2, C_TEXT, false);
     }
 
     private void command(String cmd) {
@@ -471,14 +442,15 @@ public class StudioScreen extends Screen {
         int y0 = height - STATUS_H;
         g.fill(0, y0, width, height, C_BAR);
         g.fill(0, y0, width, y0 + 1, C_BORDER);
-        String hint = "LMB drag - Look   WASD / Space / Shift - Fly   Scroll - Fly speed";
+        String hint = "LMB drag - Look   WASD / Space / Shift - Fly (through blocks)   Scroll - Speed";
         g.text(font, font.plainSubstrByWidth(hint, width / 2), 4, y0 + 2, C_DIM, false);
 
         StringBuilder sb = new StringBuilder();
         sb.append(String.format(Locale.ROOT, "Speed %.2fx", speed));
         LocalPlayer p = minecraft.player;
-        if (p != null) {
-            BlockPos bp = p.blockPosition();
+        Vec3 cp = StudioCamera.position();
+        if (cp != null) {
+            BlockPos bp = BlockPos.containing(cp);
             sb.append(String.format(Locale.ROOT, "   %d, %d, %d", bp.getX(), bp.getY(), bp.getZ()));
         }
         HitResult hr = minecraft.hitResult;
@@ -496,6 +468,8 @@ public class StudioScreen extends Screen {
                 "Left drag in the world: look around",
                 "W A S D: fly    Space / Shift: up / down",
                 "Ctrl (sprint): faster    Scroll: fly speed",
+                "The camera flies through blocks; your body",
+                "stays put. World > Bring me here moves it.",
                 "Click a tool on the left to pick it",
                 "Palette: click a slot to make it active",
                 "` or Esc: leave Studio",

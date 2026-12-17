@@ -98,6 +98,7 @@ public final class QuasarHotbar {
     /** Draws a vanilla layer {@code lift} px higher. */
     static HudLayer lifted(HudLayer vanilla, int lift) {
         return g -> {
+            if (net.minecraft.client.Minecraft.getInstance().gui.hud.isHidden()) return; // F1 / Quasar Studio: wrapped layers lose vanilla's hidden check
             Matrix3x2fStack pose = g.pose();
             pose.pushMatrix();
             pose.translate(0, -lift);
@@ -107,6 +108,7 @@ public final class QuasarHotbar {
     }
 
     private static void draw(GuiGraphicsExtractor g, HudLayer vanilla) {
+        if (net.minecraft.client.Minecraft.getInstance().gui.hud.isHidden()) return; // F1 / Quasar Studio: wrapped layers lose vanilla's hidden check
         Minecraft mc = Minecraft.getInstance();
         Hud hud = mc.gui.hud;
         // Rows stacked above the hotbar (hearts, armor, food, air) start LIFT px higher.

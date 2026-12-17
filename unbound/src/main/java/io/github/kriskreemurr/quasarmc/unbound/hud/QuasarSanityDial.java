@@ -58,6 +58,7 @@ public final class QuasarSanityDial {
     }
 
     private static void draw(GuiGraphicsExtractor g) {
+        if (net.minecraft.client.Minecraft.getInstance().gui.hud.isHidden()) return; // F1 / Quasar Studio: wrapped layers lose vanilla's hidden check
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.isSpectator()) return;
 
