@@ -64,8 +64,8 @@ if (-not (Test-Path $Mods)) {
 $sources = @(
     # quasar-mc builds 26.4 on quasar/26.4 until that branch is merged into main.
     @{ Repo = "KrisKreemurr/quasar-mc";         Branch = $Branch;       Artifact = "quasar-mc-mods";
-       Take = @("quasarmc_core-*.jar", "quasarmc_lighting-*.jar", "quasarmc_quasium-*.jar", "quasarmc_unbound-*.jar");
-       Remove = @("quasarmc_core-*.jar", "quasarmc_lighting-*.jar", "quasarmc_quasium-*.jar", "quasarmc_unbound-*.jar") },
+       Take = @("quasarmc_core-*.jar", "quasarmc_lighting-*.jar", "quasarmc_quasium-*.jar", "quasarmc_unbound-*.jar", "quasarmc_studio-*.jar");
+       Remove = @("quasarmc_core-*.jar", "quasarmc_lighting-*.jar", "quasarmc_quasium-*.jar", "quasarmc_unbound-*.jar", "quasarmc_studio-*.jar") },
     @{ Repo = "KrisKreemurr/quasar-figura";     Branch = $Branch;       Artifact = "figura-quasar-neoforge";
        Take = @("figura*.jar");
        Remove = @("figura*.jar") },
