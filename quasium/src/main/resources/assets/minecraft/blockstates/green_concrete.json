@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/green_concrete"
+      },
+      {
+        "model": "minecraft:block/green_concrete2"
+      },
+      {
+        "model": "minecraft:block/green_concrete3"
+      },
+      {
+        "model": "minecraft:block/green_concrete4"
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/pink_concrete"
+      },
+      {
+        "model": "minecraft:block/pink_concrete2"
+      },
+      {
+        "model": "minecraft:block/pink_concrete3"
+      },
+      {
+        "model": "minecraft:block/pink_concrete4"
+      }
+    ]
+  }
+}

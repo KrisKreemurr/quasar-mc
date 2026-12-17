@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/light_gray_concrete"
+      },
+      {
+        "model": "minecraft:block/light_gray_concrete2"
+      },
+      {
+        "model": "minecraft:block/light_gray_concrete3"
+      },
+      {
+        "model": "minecraft:block/light_gray_concrete4"
+      }
+    ]
+  }
+}
