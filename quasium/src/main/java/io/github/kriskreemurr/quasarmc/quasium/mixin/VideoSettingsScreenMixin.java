@@ -513,17 +513,26 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                 .width(150)
                 .build();
         Button characterShadows = Button.builder(quasium$characterShadowLabel(), button -> {
+                    // character-shadows-off-1: Off -> 512 -> 1024 -> 2048 -> Off
                     int[] sizes = QuasiumConfig.CHARACTER_SHADOW_SIZES;
-                    int next = sizes[0];
-                    for (int k = 0; k < sizes.length; k++)
-                        if (sizes[k] == QuasiumConfig.characterShadowSize) next = sizes[(k + 1) % sizes.length];
-                    QuasiumConfig.characterShadowSize = next;
+                    if (!QuasiumConfig.characterShadows) {
+                        QuasiumConfig.characterShadows = true;
+                        QuasiumConfig.characterShadowSize = sizes[0];
+                    } else if (QuasiumConfig.characterShadowSize >= sizes[sizes.length - 1]) {
+                        QuasiumConfig.characterShadows = false;
+                    } else {
+                        int next = sizes[0];
+                        for (int k = 0; k < sizes.length; k++)
+                            if (sizes[k] == QuasiumConfig.characterShadowSize) next = sizes[(k + 1) % sizes.length];
+                        QuasiumConfig.characterShadowSize = next;
+                    }
                     QuasiumConfig.save();
                     button.setMessage(quasium$characterShadowLabel());
                 })
                 .tooltip(Tooltip.create(Component.literal("Sharpness of the shadow map that follows each nearby player "
                         + "(up to 4): the shadows a body casts on itself and on other players. Higher keeps small parts "
-                        + "steadier and costs more GPU time with several players near.")))
+                        + "steadier and costs more GPU time with several players near. Off: bodies get no self-shadows "
+                        + "(they are still shaded by terrain and still cast shadows on the world).")))
                 .width(150)
                 .build();
         this.list.addSmall(frameGen, characterShadows);
@@ -635,7 +644,8 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     @Unique
     private static Component quasium$characterShadowLabel() {
         return CommonComponents.optionNameValue(Component.literal("Character Shadows"),
-                Component.literal(Integer.toString(QuasiumConfig.characterShadowSize)));
+                QuasiumConfig.characterShadows ? Component.literal(Integer.toString(QuasiumConfig.characterShadowSize))
+                        : CommonComponents.OPTION_OFF);
     }
 
     @Unique
