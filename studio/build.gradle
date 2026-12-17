@@ -1,0 +1,21 @@
+plugins {
+    id 'java-library'
+    id 'idea'
+    id 'net.neoforged.moddev'
+}
+
+// Shared setup comes from the root build.gradle.
+
+evaluationDependsOn(':core')
+
+dependencies {
+    implementation project(':core')
+}
+
+neoForge {
+    mods {
+        quasarmc_core {
+            sourceSet(project(':core').sourceSets.main)
+        }
+    }
+}
