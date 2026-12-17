@@ -1,0 +1,106 @@
+{
+  "variants": {
+    "axis=x": [
+      {
+        "model": "minecraft:block/bamboo_block_horizontal",
+        "x": 90,
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block2_horizontal",
+        "x": 90,
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block3_horizontal",
+        "x": 90,
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block4_horizontal",
+        "x": 90,
+        "y": 90
+      }
+    ],
+    "axis=y": [
+      {
+        "model": "minecraft:block/bamboo_block"
+      },
+      {
+        "model": "minecraft:block/bamboo_block",
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block",
+        "y": 180
+      },
+      {
+        "model": "minecraft:block/bamboo_block",
+        "y": 270
+      },
+      {
+        "model": "minecraft:block/bamboo_block2"
+      },
+      {
+        "model": "minecraft:block/bamboo_block2",
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block2",
+        "y": 180
+      },
+      {
+        "model": "minecraft:block/bamboo_block2",
+        "y": 270
+      },
+      {
+        "model": "minecraft:block/bamboo_block3"
+      },
+      {
+        "model": "minecraft:block/bamboo_block3",
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block3",
+        "y": 180
+      },
+      {
+        "model": "minecraft:block/bamboo_block3",
+        "y": 270
+      },
+      {
+        "model": "minecraft:block/bamboo_block4"
+      },
+      {
+        "model": "minecraft:block/bamboo_block4",
+        "y": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block4",
+        "y": 180
+      },
+      {
+        "model": "minecraft:block/bamboo_block4",
+        "y": 270
+      }
+    ],
+    "axis=z": [
+      {
+        "model": "minecraft:block/bamboo_block_horizontal",
+        "x": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block2_horizontal",
+        "x": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block3_horizontal",
+        "x": 90
+      },
+      {
+        "model": "minecraft:block/bamboo_block4_horizontal",
+        "x": 90
+      }
+    ]
+  }
+}
