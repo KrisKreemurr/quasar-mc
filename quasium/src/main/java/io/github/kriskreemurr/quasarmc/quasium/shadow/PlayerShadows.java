@@ -782,6 +782,11 @@ public final class PlayerShadows {
                     .putFloat(840 + 16 * i, (float) (m.z - cam.z)).putFloat(844 + 16 * i, insetHalfH[i]);
             ub.putFloat(896 + 4 * i, insetRad[i]);
         }
+        // quasar-fp-1: uFirstPerson (912): skip your avatar's head around the camera when our first person draws you
+        if (io.github.kriskreemurr.quasarmc.quasium.firstperson.QuasarFirstPerson.active()) {
+            float s = io.github.kriskreemurr.quasarmc.quasium.firstperson.QuasarFirstPerson.scale();
+            ub.putFloat(912, 1f).putFloat(916, 0.42f * s).putFloat(920, 0.22f * s).putFloat(924, 0.70f * s);
+        }
         boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
         if (entUse) {
             new Matrix4f(entFarProj).mul(entFarView).translate((float) (cam.x - entFarSun.x),

@@ -546,7 +546,18 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
                         + "Shadows on.")))
                 .width(150)
                 .build();
-        this.list.addSmall(selfShadows, null);
+        Button firstPersonBody = Button.builder(quasium$firstPersonLabel(), button -> {
+                    QuasiumConfig.firstPersonBody = !QuasiumConfig.firstPersonBody;
+                    QuasiumConfig.save();
+                    button.setMessage(quasium$firstPersonLabel());
+                })
+                .tooltip(Tooltip.create(Component.literal(io.github.kriskreemurr.quasarmc.quasium.firstperson.QuasarFirstPerson.otherModLoaded()
+                        ? "Off while the FirstPerson mod is installed: remove it to use this."
+                        : "In first person, see your whole body (your own arms hold items), lit and shadowed exactly "
+                                + "like third person. Off: vanilla's floating hand.")))
+                .width(150)
+                .build();
+        this.list.addSmall(selfShadows, firstPersonBody);
         Button shadowDebug = Button.builder(quasium$shadowDebugLabel(), button -> {
                     QuasiumConfig.shadowDebug = !QuasiumConfig.shadowDebug;
                     button.setMessage(quasium$shadowDebugLabel());
@@ -650,6 +661,12 @@ public abstract class VideoSettingsScreenMixin extends OptionsSubScreen {
     private static Component quasium$shadowDebugLabel() {
         return CommonComponents.optionNameValue(Component.literal("Shadow Debug"),
                 QuasiumConfig.shadowDebug ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
+    }
+
+    @Unique
+    private static Component quasium$firstPersonLabel() {
+        return CommonComponents.optionNameValue(Component.literal("First Person Body"),
+                QuasiumConfig.firstPersonBody ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
     }
 
     @Unique

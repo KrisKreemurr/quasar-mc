@@ -73,6 +73,8 @@ public final class QuasiumConfig {
     /** self-shadow-toggle-1: a body's own character shadow (arms on the chest, hair on the back). Off keeps the
      *  shadows other players cast on it. Lit avatars only. */
     public static volatile boolean characterSelfShadows = true;
+    /** quasar-fp-1: draw your own body in first person (our first person; off while the FirstPerson mod is installed) */
+    public static volatile boolean firstPersonBody = true;
     /** Smooth camera (Voices of the Void style): 0 off, 1 snappy, 2 smooth. */
     public static volatile int smoothCamera = 1;
     /** Vanilla background music (menus, overworld, Nether...). Off: music only comes from jukeboxes/discs. Config file only. */
@@ -144,6 +146,7 @@ public final class QuasiumConfig {
             playersInShade = Boolean.parseBoolean(p.getProperty("playersInShade", "true"));
             characterShadows = Boolean.parseBoolean(p.getProperty("characterShadows", "true"));
             characterSelfShadows = Boolean.parseBoolean(p.getProperty("characterSelfShadows", "true"));
+            firstPersonBody = Boolean.parseBoolean(p.getProperty("firstPersonBody", "true"));
             backgroundMusic = Boolean.parseBoolean(p.getProperty("backgroundMusic", "false"));
             jukeboxFilter = Boolean.parseBoolean(p.getProperty("jukeboxFilter", "true"));
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
@@ -184,6 +187,7 @@ public final class QuasiumConfig {
         p.setProperty("playersInShade", Boolean.toString(playersInShade));
         p.setProperty("characterShadows", Boolean.toString(characterShadows));
         p.setProperty("characterSelfShadows", Boolean.toString(characterSelfShadows));
+        p.setProperty("firstPersonBody", Boolean.toString(firstPersonBody));
         p.setProperty("smoothCamera", Integer.toString(smoothCamera));
         p.setProperty("backgroundMusic", Boolean.toString(backgroundMusic));
         p.setProperty("jukeboxFilter", Boolean.toString(jukeboxFilter));
