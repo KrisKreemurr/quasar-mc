@@ -5,15 +5,14 @@ import java.lang.reflect.Field;
 import io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.neoforged.fml.ModList;
 
 /**
  * Quasar first person (quasar-fp-1): in first person your whole body is drawn in the world like any other player,
  * through the same GPU / Lit path and the same Figura build as third person and your shadow. The head (and hair, hat)
  * around the camera is skipped per pixel in Quasar Figura's lit avatar shader; vanilla's floating hand is not drawn, so
- * your model's own arms hold your items. Looking down slides the body back so you see your belly and feet rather than
- * the inside of your chest. Off while the FirstPerson mod is installed (it draws its own body).
+ * your model's own arms hold your items. Looking down moves the camera forward so you see your belly and feet rather
+ * than the inside of your chest. Off while the FirstPerson mod is installed (it draws its own body).
  */
 public final class QuasarFirstPerson {
     /** how far the body slides back when looking straight down (blocks, scaled with the player) */
@@ -69,15 +68,13 @@ public final class QuasarFirstPerson {
         return p == null ? 1f : Math.max(0.25f, p.getBbHeight() / 1.8f);
     }
 
-    /** Slides your drawn body back as you look down, so you see your feet instead of the inside of your chest. */
-    public static void placeBody(EntityRenderState state, LocalPlayer p) {
-        float pitch = p.getXRot(); // + = looking down
+    /**
+     * quasar-fp-1b: looking down moves the camera forward (not the body back, which split the body from its shadow),
+     * so you see your belly and feet instead of the inside of your chest. Camera-relative horizontal offset in blocks.
+     */
+    public static double lookDownForward(float pitch) {
         double t = Math.clamp((pitch - 15f) / 70f, 0.0, 1.0);
         t = t * t * (3 - 2 * t);
-        double off = SLIDE * scale() * t;
-        if (off <= 0) return;
-        double yaw = Math.toRadians(p.getYRot());
-        state.x += Math.sin(yaw) * off;   // forward is (-sin, cos): move against it
-        state.z -= Math.cos(yaw) * off;
+        return SLIDE * scale() * t;
     }
 }

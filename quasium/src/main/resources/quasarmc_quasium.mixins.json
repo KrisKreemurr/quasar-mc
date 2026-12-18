@@ -6,6 +6,7 @@
   "client": [
     "FirstPersonBodyMixin",
     "FirstPersonHandMixin",
+    "FirstPersonCameraMixin",
     "ImpostorSubmitMixin",
     "FrameWaitMixin",
     "BlockEntityRenderDispatcherTintMixin",
