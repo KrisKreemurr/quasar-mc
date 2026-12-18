@@ -5,6 +5,7 @@ import java.lang.reflect.Field;
 import io.github.kriskreemurr.quasarmc.quasium.QuasiumConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 
 /**
@@ -89,5 +90,54 @@ public final class QuasarFirstPerson {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /**
+     * quasar-fp-2b: the head (and eye) follows your look only to a limit (a real neck bends ~45-60 degrees, the eyes do
+     * the rest). Past it the eye point is turned back around the head pivot, so looking straight down doesn't swing
+     * the eye into your chest; the view itself still turns all the way.
+     */
+    public static Vec3 limitTilt(double[] o, float pitch, float yawDeg) {
+        Vec3 eye = new Vec3(o[0], o[1], o[2]);
+        if (o.length < 7 || o[6] < 0.5) return eye;
+        float down = QuasiumConfig.firstPersonTiltDown, up = QuasiumConfig.firstPersonTiltUp;
+        double excess = pitch > down ? pitch - down : pitch < -up ? pitch + up : 0;
+        if (excess == 0) return eye;
+        double th = Math.toRadians(excess);
+        double yaw = Math.toRadians(yawDeg);
+        // axis = forward x up: a positive angle turns a forward-pointing vector upward
+        double ax = -Math.cos(yaw), az = -Math.sin(yaw);
+        double vx = o[0] - o[3], vy = o[1] - o[4], vz = o[2] - o[5];
+        double c = Math.cos(th), sn = Math.sin(th), dot = ax * vx + az * vz;
+        // Rodrigues with ay = 0: a x v = (ay*vz - az*vy, az*vx - ax*vz, ax*vy - ay*vx)
+        double cx = -az * vy, cy = az * vx - ax * vz, cz = ax * vy;
+        double rx = vx * c + cx * sn + ax * dot * (1 - c);
+        double ry = vy * c + cy * sn;
+        double rz = vz * c + cz * sn + az * dot * (1 - c);
+        return new Vec3(o[3] + rx, o[4] + ry, o[5] + rz);
+    }
+
+    private static Vec3 smoothed;
+    private static long smoothedAt;
+
+    /**
+     * quasar-fp-2b: the eye point comes from avatar builds (~120/s) while frames run faster; glide toward each new
+     * value (30 ms time constant) so the view doesn't step between builds.
+     */
+    public static Vec3 smoothEye(Vec3 target) {
+        long now = System.nanoTime();
+        if (smoothed == null || now - smoothedAt > 250_000_000L || smoothed.distanceToSqr(target) > 1.0) {
+            smoothed = target;
+        } else {
+            double dt = (now - smoothedAt) / 1e9;
+            double k = 1 - Math.exp(-dt / 0.03);
+            smoothed = smoothed.add(target.subtract(smoothed).scale(k));
+        }
+        smoothedAt = now;
+        return smoothed;
+    }
+
+    public static void resetEye() {
+        smoothed = null;
     }
 }

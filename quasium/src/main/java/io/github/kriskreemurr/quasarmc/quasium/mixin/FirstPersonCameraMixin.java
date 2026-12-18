@@ -25,11 +25,19 @@ public abstract class FirstPersonCameraMixin {
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void quasium$fpEye(float partialTicks, CallbackInfo ci) {
-        if (detached || entity == null || !QuasarFirstPerson.active()) return;
+        if (detached || entity == null || !QuasarFirstPerson.active()) {
+            QuasarFirstPerson.resetEye();
+            return;
+        }
         double[] o = QuasarFirstPerson.eyeOffset();
-        if (o == null) return;
-        setPosition(new Vec3(Mth.lerp(partialTicks, entity.xo, entity.getX()) + o[0],
-                Mth.lerp(partialTicks, entity.yo, entity.getY()) + o[1],
-                Mth.lerp(partialTicks, entity.zo, entity.getZ()) + o[2]));
+        if (o == null) {
+            QuasarFirstPerson.resetEye();
+            return;
+        }
+        Vec3 eye = QuasarFirstPerson.limitTilt(o, entity.getViewXRot(partialTicks), entity.getViewYRot(partialTicks));
+        eye = QuasarFirstPerson.smoothEye(eye);
+        setPosition(new Vec3(Mth.lerp(partialTicks, entity.xo, entity.getX()) + eye.x,
+                Mth.lerp(partialTicks, entity.yo, entity.getY()) + eye.y,
+                Mth.lerp(partialTicks, entity.zo, entity.getZ()) + eye.z));
     }
 }

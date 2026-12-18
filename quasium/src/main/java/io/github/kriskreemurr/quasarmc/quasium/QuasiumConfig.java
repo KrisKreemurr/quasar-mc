@@ -75,6 +75,8 @@ public final class QuasiumConfig {
     public static volatile boolean characterSelfShadows = true;
     /** quasar-fp-1: draw your own body in first person (our first person; off while the FirstPerson mod is installed) */
     public static volatile boolean firstPersonBody = true;
+    /** quasar-fp-2b: how far the head (and eye) tilts down / up before the view turns on its own (degrees) */
+    public static volatile float firstPersonTiltDown = 45f, firstPersonTiltUp = 55f;
     /** Smooth camera (Voices of the Void style): 0 off, 1 snappy, 2 smooth. */
     public static volatile int smoothCamera = 1;
     /** Vanilla background music (menus, overworld, Nether...). Off: music only comes from jukeboxes/discs. Config file only. */
@@ -147,6 +149,10 @@ public final class QuasiumConfig {
             characterShadows = Boolean.parseBoolean(p.getProperty("characterShadows", "true"));
             characterSelfShadows = Boolean.parseBoolean(p.getProperty("characterSelfShadows", "true"));
             firstPersonBody = Boolean.parseBoolean(p.getProperty("firstPersonBody", "true"));
+            try {
+                firstPersonTiltDown = Float.parseFloat(p.getProperty("firstPersonTiltDown", "45"));
+                firstPersonTiltUp = Float.parseFloat(p.getProperty("firstPersonTiltUp", "55"));
+            } catch (NumberFormatException ignored) { }
             backgroundMusic = Boolean.parseBoolean(p.getProperty("backgroundMusic", "false"));
             jukeboxFilter = Boolean.parseBoolean(p.getProperty("jukeboxFilter", "true"));
             saturation = clamp(Integer.parseInt(p.getProperty("saturation", "150")), 0, 200);
@@ -188,6 +194,8 @@ public final class QuasiumConfig {
         p.setProperty("characterShadows", Boolean.toString(characterShadows));
         p.setProperty("characterSelfShadows", Boolean.toString(characterSelfShadows));
         p.setProperty("firstPersonBody", Boolean.toString(firstPersonBody));
+        p.setProperty("firstPersonTiltDown", Float.toString(firstPersonTiltDown));
+        p.setProperty("firstPersonTiltUp", Float.toString(firstPersonTiltUp));
         p.setProperty("smoothCamera", Integer.toString(smoothCamera));
         p.setProperty("backgroundMusic", Boolean.toString(backgroundMusic));
         p.setProperty("jukeboxFilter", Boolean.toString(jukeboxFilter));
