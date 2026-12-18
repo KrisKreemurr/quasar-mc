@@ -64,4 +64,30 @@ public final class QuasarFirstPerson {
         LocalPlayer p = Minecraft.getInstance().player;
         return p == null ? 1f : Math.max(0.25f, p.getBbHeight() / 1.8f);
     }
+
+    private static java.lang.reflect.Method eyeOffset;
+    private static boolean eyeLooked;
+
+    /**
+     * quasar-fp-2: offset from your feet to your avatar's cam_face part (Quasar Figura), or null: then the camera keeps
+     * the vanilla eye height (Pehkui / avatar script).
+     */
+    public static double[] eyeOffset() {
+        if (!eyeLooked) {
+            eyeLooked = true;
+            try {
+                Class<?> c = Class.forName("org.figuramc.figura.quasar.QuasarCamera", true,
+                        QuasarFirstPerson.class.getClassLoader());
+                eyeOffset = c.getMethod("eyeOffset");
+            } catch (Throwable t) {
+                eyeOffset = null;
+            }
+        }
+        if (eyeOffset == null) return null;
+        try {
+            return (double[]) eyeOffset.invoke(null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 }
