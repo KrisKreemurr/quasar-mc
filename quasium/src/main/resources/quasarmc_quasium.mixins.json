@@ -9,6 +9,7 @@
     "FirstPersonCameraMixin",
     "FirstPersonAimMixin",
     "FirstPersonEyeMixin",
+    "FirstPersonHeadMixin",
     "ImpostorSubmitMixin",
     "FrameWaitMixin",
     "BlockEntityRenderDispatcherTintMixin",

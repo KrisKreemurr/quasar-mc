@@ -23,6 +23,18 @@ public class FirstPersonBodyMixin {
         QuasarFirstPerson.beginFrame();
     }
 
+    // quasar-fp-3: remember your own player's state for this frame's main view, so its vanilla head can be hidden
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "extractVisibleEntities", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
+    private net.minecraft.client.renderer.entity.state.EntityRenderState quasium$fpMarkSelf(LevelExtractor self,
+            net.minecraft.world.entity.Entity entity, float partialTicks,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<net.minecraft.client.renderer.entity.state.EntityRenderState> original) {
+        net.minecraft.client.renderer.entity.state.EntityRenderState state = original.call(self, entity, partialTicks);
+        if (entity == net.minecraft.client.Minecraft.getInstance().player)
+            QuasarFirstPerson.mainViewState = QuasarFirstPerson.active() ? state : null;
+        return state;
+    }
+
     @ModifyExpressionValue(method = "extractVisibleEntities",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;isDetached()Z"))
     private boolean quasium$fpDrawSelf(boolean detached) {

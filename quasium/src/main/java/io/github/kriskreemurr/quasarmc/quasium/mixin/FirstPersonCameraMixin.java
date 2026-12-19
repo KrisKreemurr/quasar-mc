@@ -30,12 +30,15 @@ public abstract class FirstPersonCameraMixin {
             return;
         }
         double[] o = QuasarFirstPerson.eyeOffset();
+        Vec3 eye;
         if (o == null) {
+            // quasar-fp-3: no cam_face on the avatar: the built-in vanilla eye point (exact every frame, no smoothing)
             QuasarFirstPerson.resetEye();
-            return;
+            eye = QuasarFirstPerson.defaultEye(entity.getViewXRot(partialTicks), entity.getViewYRot(partialTicks));
+        } else {
+            eye = QuasarFirstPerson.limitTilt(o, entity.getViewXRot(partialTicks), entity.getViewYRot(partialTicks));
+            eye = QuasarFirstPerson.smoothEye(eye);
         }
-        Vec3 eye = QuasarFirstPerson.limitTilt(o, entity.getViewXRot(partialTicks), entity.getViewYRot(partialTicks));
-        eye = QuasarFirstPerson.smoothEye(eye);
         QuasarFirstPerson.cameraOnEye = true;
         Vec3 feet = new Vec3(Mth.lerp(partialTicks, entity.xo, entity.getX()),
                 Mth.lerp(partialTicks, entity.yo, entity.getY()), Mth.lerp(partialTicks, entity.zo, entity.getZ()));

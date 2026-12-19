@@ -172,4 +172,24 @@ public final class QuasarFirstPerson {
         double use = Math.max(0, Math.min(dist, allowed - margin));
         return safe.add(dir.scale(use));
     }
+
+    /**
+     * quasar-fp-3: the eye for players whose avatar has no cam_face (vanilla skins, most Figura avatars): a vanilla
+     * player's head turns around the neck (1.5 blocks up) with the eyes 0.12 above it and 0.2 forward, scaled with the
+     * player's size (Pehkui). The head follows the look only within the tilt limits, like cam_face. Offset from the feet.
+     */
+    public static Vec3 defaultEye(float pitchDeg, float yawDeg) {
+        double s = scale();
+        float p = Math.clamp(pitchDeg, -QuasiumConfig.firstPersonTiltUp, QuasiumConfig.firstPersonTiltDown);
+        double yaw = Math.toRadians(yawDeg), pitch = Math.toRadians(p);
+        double sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+        // head axes: forward = view direction, up = the top of the head (forward turned 90 degrees up)
+        double fx = -sy * cp, fy = -sp, fz = cy * cp;
+        double ux = -sy * sp, uy = cp, uz = cy * sp;
+        double up = 0.12 * s, fwd = 0.2 * s;
+        return new Vec3(ux * up + fx * fwd, 1.5 * s + uy * up + fy * fwd, uz * up + fz * fwd);
+    }
+
+    /** quasar-fp-3: the render state of your own player in this frame's main view (its head is hidden there). */
+    public static volatile Object mainViewState;
 }
