@@ -37,8 +37,12 @@ public abstract class FirstPersonCameraMixin {
         Vec3 eye = QuasarFirstPerson.limitTilt(o, entity.getViewXRot(partialTicks), entity.getViewYRot(partialTicks));
         eye = QuasarFirstPerson.smoothEye(eye);
         QuasarFirstPerson.cameraOnEye = true;
-        setPosition(new Vec3(Mth.lerp(partialTicks, entity.xo, entity.getX()) + eye.x,
-                Mth.lerp(partialTicks, entity.yo, entity.getY()) + eye.y,
-                Mth.lerp(partialTicks, entity.zo, entity.getZ()) + eye.z));
+        Vec3 feet = new Vec3(Mth.lerp(partialTicks, entity.xo, entity.getX()),
+                Mth.lerp(partialTicks, entity.yo, entity.getY()), Mth.lerp(partialTicks, entity.zo, entity.getZ()));
+        // quasar-fp-2f: the eye point can sit outside the hitbox (head leaning out), so check the way out from the
+        // vanilla eye (always inside the hitbox) and stop short of any block, like vanilla's third-person camera
+        Vec3 safe = feet.add(0, entity.getEyeHeight(), 0);
+        Vec3 want = feet.add(eye);
+        setPosition(QuasarFirstPerson.unblocked(entity, safe, want));
     }
 }

@@ -146,4 +146,30 @@ public final class QuasarFirstPerson {
         smoothed = null;
         cameraOnEye = false;
     }
+
+    /**
+     * quasar-fp-2f: from {@code safe} (the vanilla eye, inside the hitbox) toward {@code want} (the avatar's eye point),
+     * stopping short of blocks. Eight rays offset by the near-plane size, like vanilla's third-person zoom, so the
+     * corners of the view don't reach into a wall either.
+     */
+    public static Vec3 unblocked(net.minecraft.world.entity.Entity entity, Vec3 safe, Vec3 want) {
+        Vec3 d = want.subtract(safe);
+        double dist = d.length();
+        if (dist < 1e-4) return want;
+        Vec3 dir = d.scale(1 / dist);
+        double jitter = 0.1, margin = 0.05;
+        double allowed = dist + margin;
+        net.minecraft.world.level.Level level = entity.level();
+        for (int i = 0; i < 8; i++) {
+            double ox = ((i & 1) * 2 - 1) * jitter, oy = ((i >> 1 & 1) * 2 - 1) * jitter, oz = ((i >> 2 & 1) * 2 - 1) * jitter;
+            Vec3 from = safe.add(ox, oy, oz);
+            Vec3 to = from.add(dir.scale(dist + margin));
+            net.minecraft.world.phys.HitResult hit = level.clip(new net.minecraft.world.level.ClipContext(from, to,
+                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, entity));
+            if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS)
+                allowed = Math.min(allowed, hit.getLocation().distanceTo(from));
+        }
+        double use = Math.max(0, Math.min(dist, allowed - margin));
+        return safe.add(dir.scale(use));
+    }
 }
