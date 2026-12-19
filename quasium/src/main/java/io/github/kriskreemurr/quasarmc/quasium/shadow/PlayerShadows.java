@@ -785,7 +785,9 @@ public final class PlayerShadows {
         // quasar-fp-1: uFirstPerson (912): skip your avatar's head around the camera when our first person draws you
         if (io.github.kriskreemurr.quasarmc.quasium.firstperson.QuasarFirstPerson.active()) {
             float s = io.github.kriskreemurr.quasarmc.quasium.firstperson.QuasarFirstPerson.scale();
-            ub.putFloat(912, 1f).putFloat(916, 0.42f * s).putFloat(920, 0.22f * s).putFloat(924, 0.70f * s);
+            // quasar-fp-2d: only the space above the eye (radius 0.30, 0.05 below): looking down moves the eye over the chest,
+            // and the old 0.22-below cylinder cut a hole in the top of the chest. Avatar scripts hide the rest of the head.
+            ub.putFloat(912, 1f).putFloat(916, 0.30f * s).putFloat(920, 0.05f * s).putFloat(924, 0.70f * s);
         }
         boolean entUse = entFarValid && entFarView != null && QuasiumConfig.entityShadows;
         if (entUse) {
