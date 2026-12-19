@@ -117,6 +117,11 @@ public final class QuasarFirstPerson {
         return new Vec3(o[3] + rx, o[4] + ry, o[5] + rz);
     }
 
+    /** quasar-fp-2e: true while the crosshair target is being picked (LocalPlayer.raycastHitResult) */
+    public static volatile boolean picking;
+    /** quasar-fp-2e: the camera was put on the avatar's eye point last frame (so aiming starts there too) */
+    public static volatile boolean cameraOnEye;
+
     private static Vec3 smoothed;
     private static long smoothedAt;
 
@@ -139,5 +144,6 @@ public final class QuasarFirstPerson {
 
     public static void resetEye() {
         smoothed = null;
+        cameraOnEye = false;
     }
 }

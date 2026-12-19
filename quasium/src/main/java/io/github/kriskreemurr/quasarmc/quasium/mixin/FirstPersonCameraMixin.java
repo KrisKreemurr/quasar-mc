@@ -36,6 +36,7 @@ public abstract class FirstPersonCameraMixin {
         }
         Vec3 eye = QuasarFirstPerson.limitTilt(o, entity.getViewXRot(partialTicks), entity.getViewYRot(partialTicks));
         eye = QuasarFirstPerson.smoothEye(eye);
+        QuasarFirstPerson.cameraOnEye = true;
         setPosition(new Vec3(Mth.lerp(partialTicks, entity.xo, entity.getX()) + eye.x,
                 Mth.lerp(partialTicks, entity.yo, entity.getY()) + eye.y,
                 Mth.lerp(partialTicks, entity.zo, entity.getZ()) + eye.z));
