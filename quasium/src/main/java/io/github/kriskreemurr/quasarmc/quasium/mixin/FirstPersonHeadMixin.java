@@ -21,5 +21,10 @@ public class FirstPersonHeadMixin {
         boolean hide = state != null && state == QuasarFirstPerson.mainViewState && QuasarFirstPerson.active();
         self.head.visible = !hide;
         if (hide) self.hat.visible = false;
+        // quasar-fp-3b: also zero the size, in case another mod (Figura's vanilla-model handling) sets visibility again
+        float sc = hide ? 0f : 1f;
+        if (hide || self.head.xScale == 0f) {
+            self.head.xScale = sc; self.head.yScale = sc; self.head.zScale = sc;
+        }
     }
 }
