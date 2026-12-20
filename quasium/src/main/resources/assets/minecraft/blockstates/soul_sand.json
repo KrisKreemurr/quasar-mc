@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/soul_sand"
+      },
+      {
+        "model": "minecraft:block/soul_sand2"
+      },
+      {
+        "model": "minecraft:block/soul_sand3"
+      },
+      {
+        "model": "minecraft:block/soul_sand4"
+      }
+    ]
+  }
+}
