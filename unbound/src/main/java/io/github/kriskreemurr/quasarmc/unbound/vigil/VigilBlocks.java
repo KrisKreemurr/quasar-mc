@@ -38,7 +38,14 @@ import java.util.function.Supplier;
 public final class VigilBlocks {
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(Registries.BLOCK, QuasarUnbound.MODID);
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, QuasarUnbound.MODID);
+    private static final DeferredRegister<net.minecraft.world.level.block.entity.BlockEntityType<?>> TYPES =
+            DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, QuasarUnbound.MODID);
     private static final List<Supplier<Block>> TAB = new ArrayList<>();
+    public static Supplier<Block> WAKING_VEIN;
+    public static Supplier<Block> EYE;
+    public static final Supplier<net.minecraft.world.level.block.entity.BlockEntityType<VigilEyeBlockEntity>> EYE_TYPE =
+            TYPES.register("vigil_eye", () -> new net.minecraft.world.level.block.entity.BlockEntityType<>(
+                    VigilEyeBlockEntity::new, java.util.Set.of(EYE.get())));
 
     /** base, slab, stairs, wall */
     private static final String[][] FAMILIES = {
@@ -54,12 +61,12 @@ public final class VigilBlocks {
             block(f[1], SlabBlock::new, 0);
             block(f[3], WallBlock::new, 0);
         }
-        block("waking_vein_bricks", Block::new, 6);
+        WAKING_VEIN = block("waking_vein_bricks", Block::new, 6);
         block("inlaid_polished_vigilstone", Block::new, 4);
         block("chiseled_vigilstone", Block::new, 4);
         block("vigil_ring_corner", FloorPiece::new, 3);
         block("vigil_ring_edge", FloorPiece::new, 3);
-        block("vigil_eye", Eye::new, 7);
+        EYE = block("vigil_eye", Eye::new, 7);
     }
 
     private VigilBlocks() {}
@@ -81,6 +88,8 @@ public final class VigilBlocks {
     public static void register(IEventBus modBus) {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
+        TYPES.register(modBus);
+        VigilGates.register(net.neoforged.neoforge.common.NeoForge.EVENT_BUS);
         modBus.addListener(BuildCreativeModeTabContentsEvent.class, e -> {
             if (e.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
                 for (Supplier<Block> b : TAB) e.accept(b.get());
@@ -104,8 +113,8 @@ public final class VigilBlocks {
         }
     }
 
-    /** The Vigil Eye: its eye faces the player who placed it. */
-    public static final class Eye extends HorizontalDirectionalBlock {
+    /** The Vigil Eye: its eye faces the player who placed it. It is the gate's core (see VigilEyeBlockEntity). */
+    public static final class Eye extends HorizontalDirectionalBlock implements net.minecraft.world.level.block.EntityBlock {
         public Eye(BlockBehaviour.Properties p) {
             super(p);
             registerDefaultState(stateDefinition.any().setValue(FACING, net.minecraft.core.Direction.NORTH));
@@ -117,6 +126,19 @@ public final class VigilBlocks {
         @Override
         public BlockState getStateForPlacement(BlockPlaceContext ctx) {
             return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
+        }
+
+        @Override
+        public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(net.minecraft.core.BlockPos pos, BlockState state) {
+            return new VigilEyeBlockEntity(pos, state);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T extends net.minecraft.world.level.block.entity.BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(
+                net.minecraft.world.level.Level level, BlockState state, net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
+            if (level.isClientSide() || type != EYE_TYPE.get()) return null;
+            return (l, p, s, be) -> VigilEyeBlockEntity.serverTick(l, p, s, (VigilEyeBlockEntity) be);
         }
     }
 }

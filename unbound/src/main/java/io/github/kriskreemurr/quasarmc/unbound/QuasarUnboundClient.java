@@ -36,6 +36,12 @@ public class QuasarUnboundClient {
     @SubscribeEvent
     static void onRegisterRenderers(net.neoforged.neoforge.registries.RegisterEvent event) {
         io.github.kriskreemurr.quasarmc.unbound.boomerang.client.BoomerangClient.registerRenderers(event);
+        event.register(net.minecraft.client.core.registries.ClientRegistries.BLOCK_ENTITY_RENDERER,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(QuasarUnbound.MODID, "vigil_eye"),
+                () -> (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<
+                        io.github.kriskreemurr.quasarmc.unbound.vigil.VigilEyeBlockEntity,
+                        io.github.kriskreemurr.quasarmc.unbound.vigil.client.VigilEyeRenderer.State>)
+                        io.github.kriskreemurr.quasarmc.unbound.vigil.client.VigilEyeRenderer::new);
     }
 
     @SubscribeEvent
