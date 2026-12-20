@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "quasarmc_unbound:inlaid_polished_vigilstone"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "quasarmc_unbound:blocks/inlaid_polished_vigilstone"
+}

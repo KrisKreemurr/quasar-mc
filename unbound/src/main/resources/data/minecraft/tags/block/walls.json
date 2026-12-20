@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "quasarmc_unbound:vigilstone_brick_wall",
+    "quasarmc_unbound:polished_vigilstone_wall",
+    "quasarmc_unbound:vigilstone_tile_wall"
+  ]
+}

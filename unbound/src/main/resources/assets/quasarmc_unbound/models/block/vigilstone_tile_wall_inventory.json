@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/wall_inventory",
+  "textures": {
+    "wall": "quasarmc_unbound:block/vigilstone_tiles"
+  }
+}

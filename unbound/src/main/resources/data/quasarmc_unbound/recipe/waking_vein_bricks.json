@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "#": "quasarmc_unbound:vigilstone_bricks",
+    "E": "minecraft:echo_shard"
+  },
+  "pattern": [
+    "###",
+    "#E#",
+    "###"
+  ],
+  "result": {
+    "count": 8,
+    "id": "quasarmc_unbound:waking_vein_bricks"
+  }
+}

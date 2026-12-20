@@ -19,6 +19,9 @@
     "quasarmc_unbound:black_brick_stairs",
     "quasarmc_unbound:gold_inlaid_lapis_tile_stairs",
     "quasarmc_unbound:lapis_brick_stairs",
-    "quasarmc_unbound:polished_lapis_panel_stairs"
+    "quasarmc_unbound:polished_lapis_panel_stairs",
+    "quasarmc_unbound:vigilstone_brick_stairs",
+    "quasarmc_unbound:polished_vigilstone_stairs",
+    "quasarmc_unbound:vigilstone_tile_stairs"
   ]
 }

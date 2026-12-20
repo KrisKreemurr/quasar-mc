@@ -69,6 +69,24 @@
     "quasarmc_unbound:lapis_brick_stairs",
     "quasarmc_unbound:polished_lapis_panel",
     "quasarmc_unbound:polished_lapis_panel_slab",
-    "quasarmc_unbound:polished_lapis_panel_stairs"
+    "quasarmc_unbound:polished_lapis_panel_stairs",
+    "quasarmc_unbound:vigilstone_bricks",
+    "quasarmc_unbound:vigilstone_brick_slab",
+    "quasarmc_unbound:vigilstone_brick_stairs",
+    "quasarmc_unbound:vigilstone_brick_wall",
+    "quasarmc_unbound:polished_vigilstone",
+    "quasarmc_unbound:polished_vigilstone_slab",
+    "quasarmc_unbound:polished_vigilstone_stairs",
+    "quasarmc_unbound:polished_vigilstone_wall",
+    "quasarmc_unbound:vigilstone_tiles",
+    "quasarmc_unbound:vigilstone_tile_slab",
+    "quasarmc_unbound:vigilstone_tile_stairs",
+    "quasarmc_unbound:vigilstone_tile_wall",
+    "quasarmc_unbound:waking_vein_bricks",
+    "quasarmc_unbound:inlaid_polished_vigilstone",
+    "quasarmc_unbound:chiseled_vigilstone",
+    "quasarmc_unbound:vigil_ring_corner",
+    "quasarmc_unbound:vigil_ring_edge",
+    "quasarmc_unbound:vigil_eye"
   ]
 }

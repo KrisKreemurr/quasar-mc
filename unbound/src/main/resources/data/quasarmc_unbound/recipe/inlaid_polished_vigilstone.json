@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "quasarmc_unbound:polished_vigilstone",
+    "minecraft:glow_ink_sac"
+  ],
+  "result": {
+    "count": 1,
+    "id": "quasarmc_unbound:inlaid_polished_vigilstone"
+  }
+}

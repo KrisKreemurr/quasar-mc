@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "quasarmc_unbound:block/vigil_eye"
+    },
+    "facing=east": {
+      "model": "quasarmc_unbound:block/vigil_eye",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "quasarmc_unbound:block/vigil_eye",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "quasarmc_unbound:block/vigil_eye",
+      "y": 270
+    }
+  }
+}

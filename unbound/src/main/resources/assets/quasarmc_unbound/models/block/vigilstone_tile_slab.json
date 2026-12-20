@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab",
+  "textures": {
+    "bottom": "quasarmc_unbound:block/vigilstone_tiles",
+    "top": "quasarmc_unbound:block/vigilstone_tiles",
+    "side": "quasarmc_unbound:block/vigilstone_tiles"
+  }
+}

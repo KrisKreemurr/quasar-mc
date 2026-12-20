@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "quasarmc_unbound:block/vigilstone_tile_slab"
+    },
+    "type=top": {
+      "model": "quasarmc_unbound:block/vigilstone_tile_slab_top"
+    },
+    "type=double": {
+      "model": "quasarmc_unbound:block/vigilstone_tiles"
+    }
+  }
+}
