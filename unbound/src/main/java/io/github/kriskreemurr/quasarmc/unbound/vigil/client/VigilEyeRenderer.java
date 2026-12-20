@@ -73,6 +73,7 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
         a.lastNanos = now;
         a.time += dt;
         boolean angry = level != null && be.isAngry(level.getGameTime());
+        boolean reviving = level != null && be.isReviving(level.getGameTime());
 
         // --- who to look at
         Vec3 eye = Vec3.atCenterOf(be.getBlockPos()).add(s.facing.getStepX() * 0.5, 0, s.facing.getStepZ() * 0.5);
@@ -90,6 +91,7 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
                     if (!sees(s.facing, eye, pe)) continue;
                     double d = pe.distanceToSqr(eye);
                     if (p.getId() == a.lastTarget) d -= 6; // don't flick between two equally close players
+                    if (io.github.kriskreemurr.quasarmc.unbound.ghost.Ghosts.isGhost(p)) d -= 400; // ghosts first: "come here"
                     if (d < bestD) { bestD = d; best = p; }
                 }
                 if (best != null) { target = best.getEyePosition(partial); a.lastTarget = best.getId(); }
@@ -123,7 +125,7 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
         s.irisY = Math.round(a.gazeY);
 
         // --- lids and mood
-        float lidWant = !s.active ? 1f : angry ? 0.0f : target != null ? 0.15f : 0.45f;
+        float lidWant = !s.active ? 1f : (angry || reviving) ? 0.0f : target != null ? 0.15f : 0.45f;
         a.lid += (lidWant - a.lid) * (1f - (float) Math.exp(-dt * (s.active ? 8 : 2)));
         a.anger += ((angry ? 1f : 0f) - a.anger) * (1f - (float) Math.exp(-dt * 6));
         if (s.active && a.time >= a.nextBlink) {
@@ -132,18 +134,19 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
         }
         float lid = a.lid;
         double bt = (a.time - a.blinkStart) / 0.24;
-        if (s.active && bt >= 0 && bt <= 1) lid = Math.max(lid, (float) (1 - Math.abs(bt * 2 - 1)));
+        if (s.active && !reviving && bt >= 0 && bt <= 1) lid = Math.max(lid, (float) (1 - Math.abs(bt * 2 - 1)));
         s.lid = lid;
         s.anger = a.anger;
-        s.pupilFrame = angry ? 0 : target != null ? 1 : 2;
+        s.pupilFrame = reviving ? 3 : angry ? 0 : target != null ? 1 : 2;
 
         // --- portal
         if (!s.active) { s.portal = null; return; }
         float ease = 1f - (float) Math.exp(-dt * 3);
-        a.portalSpeed += ((angry ? -1.4f : 0.6f) - a.portalSpeed) * ease;
-        a.portalBright += ((angry ? 0.85f : target != null ? 0.6f : 0.55f) - a.portalBright) * ease;
+        float fast = 1f - (float) Math.exp(-dt * 8);
+        a.portalSpeed += ((reviving ? 3f : angry ? -1.4f : 0.6f) - a.portalSpeed) * (reviving ? fast : ease);
+        a.portalBright += ((reviving ? 1.6f : angry ? 0.85f : target != null ? 0.6f : 0.55f) - a.portalBright) * (reviving ? fast : ease);
         a.portalViolet += ((angry ? 1f : 0f) - a.portalViolet) * ease;
-        a.portalPupil += ((angry ? 0.12f : 0.18f) - a.portalPupil) * ease;
+        a.portalPupil += ((reviving ? 0.5f : angry ? 0.12f : 0.18f) - a.portalPupil) * ease;
         a.portalDrift += ((target != null ? a.gazeX / 5f * 0.25f : 0f) - a.portalDrift) * ease;
         a.phase += a.portalSpeed * 3.93 * dt;
         if (a.cells == null) a.cells = new int[PW * PH];

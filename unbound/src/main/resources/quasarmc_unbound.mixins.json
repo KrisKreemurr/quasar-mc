@@ -16,12 +16,17 @@
     "SleepStatusNoSkipMixin",
     "OffGridBedSleepMixin",
     "OffGridBedRespawnMixin",
-    "MoonNightsLevelMixin"
+    "MoonNightsLevelMixin",
+    "LivingEntityDeathLootInvoker",
+    "GhostNoPushMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "client": [
+    "client.GhostRenderMixin",
+    "client.GhostLegsMixin",
+    "client.GhostLayersMixin",
     "client.HudIconSpacingMixin",
     "client.HudSurvivalInCreativeMixin",
     "client.TwoHandFirstPersonStateMixin",

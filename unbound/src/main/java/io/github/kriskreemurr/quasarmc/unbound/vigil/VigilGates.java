@@ -26,6 +26,15 @@ public final class VigilGates {
         return null;
     }
 
+    /** a ghost touching an awake gate's opening comes back through it */
+    public static synchronized void tryRevive(net.minecraft.server.level.ServerPlayer p) {
+        for (VigilEyeBlockEntity g : GATES) {
+            if (g.getLevel() != p.level() || g.isRemoved() || !g.isActive()) continue;
+            if (g.getBlockPos().distSqr(p.blockPosition()) > 16 * 16) continue;
+            if (g.portalBox().intersects(p.getBoundingBox())) { g.revive(p); return; }
+        }
+    }
+
     public static void register(IEventBus gameBus) {
         gameBus.addListener(BreakBlockEvent.class, e -> {
             if (!(e.getLevel() instanceof Level level) || level.isClientSide()) return;

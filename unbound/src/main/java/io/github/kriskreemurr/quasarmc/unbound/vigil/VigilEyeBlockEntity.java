@@ -50,6 +50,7 @@ public class VigilEyeBlockEntity extends BlockEntity {
     private boolean active;
     private int angryAtId = -1;
     private long angryUntil;
+    private long reviveUntil;
 
     // server only
     private final Map<BlockPos, BlockState> snapshot = new HashMap<>();
@@ -66,6 +67,7 @@ public class VigilEyeBlockEntity extends BlockEntity {
     public boolean isActive() { return active; }
     public int angryAtId() { return angryAtId; }
     public boolean isAngry(long gameTime) { return angryAtId >= 0 && gameTime < angryUntil; }
+    public boolean isReviving(long gameTime) { return gameTime < reviveUntil; }
     public Direction facing() { return getBlockState().getValue(HorizontalDirectionalBlock.FACING); }
 
     // ---------------------------------------------------------------- geometry
@@ -203,6 +205,34 @@ public class VigilEyeBlockEntity extends BlockEntity {
         sl.sendParticles(ParticleTypes.SOUL, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 6, 0.3, 0.3, 0.3, 0.02);
     }
 
+    // ---------------------------------------------------------------- revives
+
+    /** the opening, as a box ghosts float into */
+    net.minecraft.world.phys.AABB portalBox() {
+        BlockPos a = rel(-1, -6, 0), b = rel(1, -2, 0);
+        return new net.minecraft.world.phys.AABB(Math.min(a.getX(), b.getX()), a.getY(), Math.min(a.getZ(), b.getZ()),
+                Math.max(a.getX(), b.getX()) + 1, b.getY() + 1, Math.max(a.getZ(), b.getZ()) + 1);
+    }
+
+    /** a ghost floated into the opening: it steps out alive, onto the ring in front */
+    void revive(net.minecraft.server.level.ServerPlayer p) {
+        io.github.kriskreemurr.quasarmc.unbound.ghost.Ghosts.revive(p);
+        BlockPos foot = rel(0, -6, 0);
+        Direction f = facing();
+        p.connection.teleport(foot.getX() + 0.5, foot.getY(), foot.getZ() + 0.5, f.toYRot(), 0f);
+        p.setDeltaMovement(f.getStepX() * 0.5, 0.32, f.getStepZ() * 0.5);
+        p.needsSync = true;
+        p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SLOWNESS, 40, 1, false, false));
+        reviveUntil = level.getGameTime() + 50;
+        ServerLevel sl = (ServerLevel) level;
+        BlockPos mid = rel(0, -4, 0);
+        sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, mid.getX() + 0.5, mid.getY() + 0.5, mid.getZ() + 0.5, 60, 0.9, 1.6, 0.2, 0.05);
+        sl.sendParticles(ParticleTypes.SOUL, foot.getX() + 0.5 + f.getStepX() * 2, foot.getY() + 0.3, foot.getZ() + 0.5 + f.getStepZ() * 2, 20, 0.6, 0.2, 0.6, 0.02);
+        level.playSound(null, worldPosition, SoundEvents.BEACON_POWER_SELECT, SoundSource.BLOCKS, 1.4f, 0.6f);
+        level.playSound(null, foot, SoundEvents.RESPAWN_ANCHOR_SET_SPAWN, SoundSource.PLAYERS, 1.0f, 0.8f);
+        sync();
+    }
+
     // ---------------------------------------------------------------- protection hooks (VigilGates)
 
     boolean guards(BlockPos p) { return active && (snapshot.containsKey(p) || p.equals(worldPosition)); }
@@ -273,6 +303,7 @@ public class VigilEyeBlockEntity extends BlockEntity {
         active = in.getBooleanOr("Active", false);
         angryAtId = in.getIntOr("AngryAt", -1);
         angryUntil = in.getLongOr("AngryUntil", 0L);
+        reviveUntil = in.getLongOr("ReviveUntil", 0L);
         List<Long> pos = in.read("SnapPos", LONGS).orElse(null);
         List<BlockState> states = in.read("SnapState", STATES).orElse(null);
         if (pos != null && states != null && pos.size() == states.size()) {
@@ -300,6 +331,7 @@ public class VigilEyeBlockEntity extends BlockEntity {
         t.putBoolean("Active", active);
         t.putInt("AngryAt", angryAtId);
         t.putLong("AngryUntil", angryUntil);
+        t.putLong("ReviveUntil", reviveUntil);
         return t;
     }
 }

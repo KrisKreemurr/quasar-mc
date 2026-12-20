@@ -124,5 +124,7 @@
   "block.quasarmc_unbound.chiseled_vigilstone": "Chiseled Vigilstone",
   "block.quasarmc_unbound.vigil_ring_corner": "Vigil Ring Tile (Corner)",
   "block.quasarmc_unbound.vigil_ring_edge": "Vigil Ring Tile (Edge)",
-  "block.quasarmc_unbound.vigil_eye": "Vigil Eye"
+  "block.quasarmc_unbound.vigil_eye": "Vigil Eye",
+  "quasarmc_unbound.ghost.hint": "You are a ghost. Float into an awake Vigil Gate to return.",
+  "quasarmc_unbound.ghost.revived_gate": "%s stepped out of the Vigil"
 }
