@@ -1,0 +1,30 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "minecraft:block/soul_soil"
+      },
+      {
+        "model": "minecraft:block/soul_soil2"
+      },
+      {
+        "model": "minecraft:block/soul_soil3"
+      },
+      {
+        "model": "minecraft:block/soul_soil4"
+      },
+      {
+        "model": "minecraft:block/soul_soil5"
+      },
+      {
+        "model": "minecraft:block/soul_soil6"
+      },
+      {
+        "model": "minecraft:block/soul_soil7"
+      },
+      {
+        "model": "minecraft:block/soul_soil8"
+      }
+    ]
+  }
+}
