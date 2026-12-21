@@ -60,6 +60,20 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
     @Override
     public int getViewDistance() { return 96; }
 
+    /**
+     * The eye plus the whole 3x5 opening below it. With the default (the eye block alone) the frustum check dropped
+     * everything, swirl included, as soon as the eye left the screen, e.g. standing close and looking at the
+     * opening (vigil-5).
+     */
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox(VigilEyeBlockEntity be) {
+        net.minecraft.core.BlockPos p = be.getBlockPos();
+        Direction side = be.facing().getClockWise();
+        net.minecraft.core.BlockPos a = p.relative(side, -1).below(6), b = p.relative(side, 1);
+        return new net.minecraft.world.phys.AABB(Math.min(a.getX(), b.getX()), a.getY(), Math.min(a.getZ(), b.getZ()),
+                Math.max(a.getX(), b.getX()) + 1, b.getY() + 1, Math.max(a.getZ(), b.getZ()) + 1);
+    }
+
     @Override
     public void extractRenderState(VigilEyeBlockEntity be, State s, float partial, Vec3 camera, ModelFeatureRenderer.CrumblingOverlay crumble) {
         BlockEntityRenderState.extractBase(be, s, crumble);
