@@ -46,7 +46,9 @@ public abstract class GhostRenderMixin {
         // pixels (doubled by the hat/sleeve layers) are lifted as much as light ones; hair stays a little darker.
         original.call(collector, model, state, pose, RenderTypes.entityTranslucent(skin), lit, overlay, ARGB.color(65, 185, 215, 255), uv, outline);
         original.call(collector, model, state, pose, RenderTypes.entityTranslucent(PALE), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(110, 200, 232, 255), uv, outline);
-        original.call(collector, model, state, pose, RenderTypes.eyes(PALE), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(255, 32, 40, 52), uv, outline);
+        // ghost-4: 26.4's eyes type blends like translucent (it painted the body dark navy); energySwirl (charged
+        // creeper / wither armour) is the additive one, used here with no scroll as a flat glow.
+        original.call(collector, model, state, pose, RenderTypes.energySwirl(PALE, 0f, 0f), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(255, 32, 40, 52), uv, outline);
         pose.popPose();
     }
 }
