@@ -19,4 +19,7 @@ public final class VigilEyeAnim {
     public double time;
     public int lastTarget = -1;
     public int[] cells;
+    public double nextSwirl;
+    /** client-only swirl texture (VigilPortalTexture), closed when the block entity goes away */
+    public AutoCloseable portalTexture;
 }

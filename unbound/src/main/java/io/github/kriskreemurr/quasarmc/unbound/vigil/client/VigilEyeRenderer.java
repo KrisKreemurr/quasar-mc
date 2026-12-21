@@ -46,7 +46,7 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
         int light;
         int irisX, irisY, pupilFrame;
         float lid, anger;
-        int[] portal; // packed rgb per cell, null when asleep
+        Identifier portal; // the swirl texture, null when asleep
     }
 
     public VigilEyeRenderer(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider.Context ctx) {}
@@ -163,9 +163,21 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
         a.portalPupil += ((reviving ? 0.5f : angry ? 0.12f : 0.18f) - a.portalPupil) * ease;
         a.portalDrift += ((target != null ? a.gazeX / 5f * 0.25f : 0f) - a.portalDrift) * ease;
         a.phase += a.portalSpeed * 3.93 * dt;
-        if (a.cells == null) a.cells = new int[PW * PH];
-        swirl(a, a.cells);
-        s.portal = a.cells;
+        if (a.cells == null) { a.cells = new int[PW * PH]; a.nextSwirl = 0; }
+        VigilPortalTexture tex;
+        if (a.portalTexture instanceof VigilPortalTexture t) {
+            tex = t;
+        } else {
+            tex = new VigilPortalTexture(PW, PH);
+            a.portalTexture = tex;
+            a.nextSwirl = 0;
+        }
+        if (a.time >= a.nextSwirl) {
+            swirl(a, a.cells);
+            tex.upload(a.cells, PW, PH);
+            a.nextSwirl = a.time + 1.0 / 30.0;
+        }
+        s.portal = tex.location;
     }
 
     private static boolean sees(Direction facing, Vec3 eye, Vec3 p) {
@@ -175,31 +187,65 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
 
     private static double clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+    /**
+     * Per-cell geometry that never changes for a given drift (angle term 3a + 8 ln r, distance r, rim glow), cached per
+     * drift step. vigil-6: the old per-frame version recomputed pow/atan2/log for all 3,840 cells every frame (~2.4 ms CPU).
+     */
+    private static final int DRIFT_STEPS = 20; // drift is -0.25..0.25 → steps of 0.025
+    private static final float[][] SPIRAL = new float[DRIFT_STEPS + 1][], RADIUS = new float[DRIFT_STEPS + 1][];
+    private static final float[] RIM = new float[PW * PH];
+    static {
+        for (int cy = 0; cy < PH; cy++) for (int cx = 0; cx < PW; cx++) {
+            double dx0 = (cx * 2 + 1 - 47.5) / 48.0, dy = (cy * 2 + 1 - 79.5) / 80.0;
+            double edge = Math.pow(Math.pow(Math.abs(dx0), 6) + Math.pow(Math.abs(dy), 6), 1.0 / 6.0);
+            RIM[cy * PW + cx] = (float) Math.pow(clamp((edge - 0.86) / 0.14, 0, 1), 1.5);
+        }
+    }
+
+    private static int driftStep(float drift) {
+        return (int) Math.round((clamp(drift, -0.25, 0.25) + 0.25) / 0.5 * DRIFT_STEPS);
+    }
+
+    private static void geometry(int step) {
+        if (SPIRAL[step] != null) return;
+        double drift = step * 0.5 / DRIFT_STEPS - 0.25;
+        float[] sp = new float[PW * PH], rr = new float[PW * PH];
+        for (int cy = 0; cy < PH; cy++) for (int cx = 0; cx < PW; cx++) {
+            double dx = (cx * 2 + 1 - 47.5) / 48.0 - drift, dy = (cy * 2 + 1 - 79.5) / 80.0;
+            double r = Math.sqrt(dx * dx + dy * dy) + 1e-4;
+            sp[cy * PW + cx] = (float) (3 * Math.atan2(dy, dx) + 8 * Math.log(r));
+            rr[cy * PW + cx] = (float) r;
+        }
+        RADIUS[step] = rr;
+        SPIRAL[step] = sp;
+    }
+
     private static void swirl(VigilEyeAnim a, int[] out) {
-        float bri = a.portalBright, pup = a.portalPupil, vio = a.portalViolet, drift = a.portalDrift;
+        float bri = a.portalBright, pup = a.portalPupil, vio = a.portalViolet;
+        int step = driftStep(a.portalDrift);
+        geometry(step);
+        float[] sp = SPIRAL[step], rr = RADIUS[step];
         double phase = a.phase;
+        float rimK = (float) Math.min(0.95, 0.5 + bri * 0.4), lift = Math.max(0f, bri - 1f) * 0.9f;
+        int[] pal = new int[7];
+        for (int i = 0; i < 7; i++) {
+            int[] c0 = ICE[i], c1 = VIO[i];
+            pal[i] = (int) (c0[0] + (c1[0] - c0[0]) * vio) << 16 | (int) (c0[1] + (c1[1] - c0[1]) * vio) << 8 | (int) (c0[2] + (c1[2] - c0[2]) * vio);
+        }
+        float pupIn = pup * 0.5f, pupW = pup * 0.9f + 0.05f;
         for (int cy = 0; cy < PH; cy++) {
-            double y = cy * 2 + 1;
-            double dy = (y - 79.5) / 80.0;
             for (int cx = 0; cx < PW; cx++) {
-                double x = cx * 2 + 1;
-                double dx0 = (x - 47.5) / 48.0;
-                double edge = Math.pow(Math.pow(Math.abs(dx0), 6) + Math.pow(Math.abs(dy), 6), 1.0 / 6.0);
-                double dx = dx0 - drift;
-                double r = Math.sqrt(dx * dx + dy * dy) + 1e-4;
-                double ang = Math.atan2(dy, dx);
-                double v = 0.5 + 0.5 * Math.sin(3 * ang + 8 * Math.log(r) + phase);
-                v *= clamp((r - pup * 0.5) / (pup * 0.9 + 0.05), 0, 1);
+                int k = cy * PW + cx;
+                float r = rr[k];
+                double v = 0.5 + 0.5 * Math.sin(sp[k] + phase);
+                v *= clamp((r - pupIn) / pupW, 0, 1);
                 v *= clamp(1.3 - r * 0.6, 0.35, 1) * bri;
-                v += Math.max(0, bri - 1) * 0.9;
-                double rim = Math.pow(clamp((edge - 0.86) / 0.14, 0, 1), 1.5);
-                v = Math.max(v, rim * Math.min(0.95, 0.5 + bri * 0.4));
+                v += lift;
+                v = Math.max(v, RIM[k] * rimK);
                 v = clamp(v + (BAYER[(cy & 3) * 4 + (cx & 3)] / 16.0 - 0.5) * 0.12, 0, 0.999);
                 int i = (int) (v * 7);
-                if (r < pup * 0.5 && bri < 1.4) i = 0;
-                int[] c0 = ICE[i], c1 = VIO[i];
-                int rr = (int) (c0[0] + (c1[0] - c0[0]) * vio), gg = (int) (c0[1] + (c1[1] - c0[1]) * vio), bb = (int) (c0[2] + (c1[2] - c0[2]) * vio);
-                out[cy * PW + cx] = rr << 16 | gg << 8 | bb;
+                if (r < pupIn && bri < 1.4) i = 0;
+                out[k] = pal[i];
             }
         }
     }
@@ -232,8 +278,7 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
         out.submitCustomGeometry(pose, RenderTypes.entityCutout(SOCKET), (p, vc) -> quad(p, vc, 0, 0, 32, 32, 7, 0, 0, 1, 1, light, 255, 255, 255));
 
         if (s.portal != null) {
-            int[] cells = s.portal;
-            out.submitCustomGeometry(pose, RenderTypes.entityCutout(WHITE), (p, vc) -> portal(p, vc, cells));
+            out.submitCustomGeometry(pose, RenderTypes.entityCutout(s.portal), VigilEyeRenderer::portal);
         }
         pose.popPose();
     }
@@ -284,21 +329,13 @@ public class VigilEyeRenderer implements BlockEntityRenderer<VigilEyeBlockEntity
         vc.addVertex(p, x, y, z).setColor(r, g, b, 255).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(p, 0, 0, -1);
     }
 
-    /** the 3x5 opening below the eye, in the middle of the pillars' depth */
-    private static void portal(PoseStack.Pose p, VertexConsumer vc, int[] cells) {
+    /** the 3x5 opening below the eye, in the middle of the pillars' depth: one quad with the swirl texture */
+    private static void portal(PoseStack.Pose p, VertexConsumer vc) {
         int full = LightCoordsUtil.FULL_BRIGHT;
         float z = 0.5f;
-        for (int cy = 0; cy < PH; cy++) {
-            float y0 = -1 - cy * 5f / PH, y1 = -1 - (cy + 1) * 5f / PH;
-            for (int cx = 0; cx < PW; cx++) {
-                int c = cells[cy * PW + cx];
-                int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
-                float x0 = 2 - cx * 3f / PW, x1 = 2 - (cx + 1) * 3f / PW;
-                v(p, vc, x0, y0, z, 0.5f, 0.5f, full, r, g, b);
-                v(p, vc, x0, y1, z, 0.5f, 0.5f, full, r, g, b);
-                v(p, vc, x1, y1, z, 0.5f, 0.5f, full, r, g, b);
-                v(p, vc, x1, y0, z, 0.5f, 0.5f, full, r, g, b);
-            }
-        }
+        v(p, vc, 2, -1, z, 0, 0, full, 255, 255, 255);
+        v(p, vc, 2, -6, z, 0, 1, full, 255, 255, 255);
+        v(p, vc, -1, -6, z, 1, 1, full, 255, 255, 255);
+        v(p, vc, -1, -1, z, 1, 0, full, 255, 255, 255);
     }
 }

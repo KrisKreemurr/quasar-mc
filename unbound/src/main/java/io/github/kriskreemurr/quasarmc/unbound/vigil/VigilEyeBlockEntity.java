@@ -273,6 +273,10 @@ public class VigilEyeBlockEntity extends BlockEntity {
     public void setRemoved() {
         super.setRemoved();
         VigilGates.remove(this);
+        if (anim.portalTexture != null) {
+            try { anim.portalTexture.close(); } catch (Exception ignored) {}
+            anim.portalTexture = null;
+        }
     }
 
     private void sync() {
