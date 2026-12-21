@@ -90,6 +90,7 @@ public final class VigilBlocks {
         ITEMS.register(modBus);
         TYPES.register(modBus);
         VigilGates.register(net.neoforged.neoforge.common.NeoForge.EVENT_BUS);
+        VigilSpawnGate.register();
         modBus.addListener(BuildCreativeModeTabContentsEvent.class, e -> {
             if (e.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
                 for (Supplier<Block> b : TAB) e.accept(b.get());
