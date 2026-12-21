@@ -589,6 +589,17 @@ public final class OffGrid {
                 }
             }
             if (!overlapRect(p, cx, cz, hx, hz)) return;
+            if (!isFence(p.state()) && h > SOLID_SIDES) {
+                // pieces you can walk into (beds): the real turned shape as 1-pixel slices, so its sides block you.
+                // One box over the whole bounding box would cover the empty corners too, already overlap you there,
+                // and vanilla ignores boxes you're already inside (offgrid-bed-sides-1).
+                List<VoxelShape> slices = turnedSlices(p, h, area);
+                if (!slices.isEmpty()) {
+                    if (out[0] == null) out[0] = new ArrayList<>(base);
+                    out[0].addAll(slices);
+                }
+                return;
+            }
             AABB box = p.box();
             double x0 = Math.max(box.minX, area.minX), x1 = Math.min(box.maxX, area.maxX);
             double z0 = Math.max(box.minZ, area.minZ), z1 = Math.min(box.maxZ, area.maxZ);
@@ -597,6 +608,57 @@ public final class OffGrid {
             out[0].add(Shapes.box(x0, p.y(), z0, x1, p.y() + h, z1));
         });
         return out[0] == null ? base : out[0];
+    }
+
+    /** pieces taller than this get real turned sides (slices); thinner ones (carpets) one box under your feet */
+    static final double SOLID_SIDES = 2.0 / 16.0;
+
+    /**
+     * The turned footprint of a piece as 1-pixel-wide slices along x, each one box covering the footprint's z range
+     * over that slice, only inside the area being checked. Exact to a pixel at any angle.
+     */
+    static List<VoxelShape> turnedSlices(OffGridPiece p, double h, AABB area) {
+        double[] d = dims(p.state());
+        double[] a = axes(p.yaw());
+        double[] cxs = new double[4], czs = new double[4];
+        int i = 0;
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sz = -1; sz <= 1; sz += 2) {
+                double lx = sx * d[0], lz = sz * d[1];
+                cxs[i] = p.x() + lx * a[0] + lz * a[2];
+                czs[i] = p.z() + lx * a[1] + lz * a[3];
+                i++;
+            }
+        }
+        // corners in order around the rectangle: (-,-) (-,+) (+,+) (+,-)
+        double[] px = {cxs[0], cxs[1], cxs[3], cxs[2]}, pz = {czs[0], czs[1], czs[3], czs[2]};
+        double minX = Math.min(Math.min(px[0], px[1]), Math.min(px[2], px[3]));
+        double maxX = Math.max(Math.max(px[0], px[1]), Math.max(px[2], px[3]));
+        double x0 = Math.max(minX, area.minX), x1 = Math.min(maxX, area.maxX);
+        List<VoxelShape> out = new ArrayList<>();
+        if (x1 - x0 < 1e-7) return out;
+        double step = 1.0 / 16.0;
+        double start = Math.floor(x0 / step) * step;
+        for (double sx0 = start; sx0 < x1 - 1e-9; sx0 += step) {
+            double sa = Math.max(sx0, x0), sb = Math.min(sx0 + step, x1);
+            if (sb - sa < 1e-7) continue;
+            double zLo = Double.POSITIVE_INFINITY, zHi = Double.NEGATIVE_INFINITY;
+            for (int k = 0; k < 4; k++) {
+                double ax = px[k], az = pz[k], bx = px[(k + 1) & 3], bz = pz[(k + 1) & 3];
+                if (ax >= sa && ax <= sb) { zLo = Math.min(zLo, az); zHi = Math.max(zHi, az); }
+                for (double cut : new double[] {sa, sb}) {
+                    if ((ax - cut) * (bx - cut) <= 0 && Math.abs(bx - ax) > 1e-12) {
+                        double z = az + (bz - az) * (cut - ax) / (bx - ax);
+                        zLo = Math.min(zLo, z);
+                        zHi = Math.max(zHi, z);
+                    }
+                }
+            }
+            double z0 = Math.max(zLo, area.minZ), z1 = Math.min(zHi, area.maxZ);
+            if (z1 - z0 < 1e-7) continue;
+            out.add(Shapes.box(sa, p.y(), z0, sb, p.y() + h, z1));
+        }
+        return out;
     }
 
     /** the off-grid carpet this entity is standing on or in (any part of its hitbox over it, feet within its pixel), or null */
