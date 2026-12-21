@@ -311,10 +311,18 @@ public final class OffGridClient {
     /** the off-grid piece under your crosshair (nearer than the block or entity you aim at), or null */
     static OffGridPiece aimedPiece(Minecraft mc) {
         if (mc.player == null || mc.level == null) return null;
-        var eye = mc.player.getEyePosition();
-        var look = mc.player.getViewVector(1f);
+        // Same eye and ray as the crosshair's own pick (this frame's partial tick), and the block distance measured
+        // here along that same ray. Comparing against mc.hitResult's location from a different eye position let a
+        // block 1 px under a carpet win while moving, so clicks punched through pieces (offgrid-punch-1).
+        float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        var eye = mc.player.getEyePosition(pt);
+        var look = mc.player.getViewVector(pt);
         double max = mc.player.blockInteractionRange();
-        if (mc.hitResult != null && mc.hitResult.getType() != HitResult.Type.MISS) {
+        var end = eye.add(look.scale(max));
+        var block = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, end,
+                net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player));
+        if (block.getType() != HitResult.Type.MISS) max = Math.min(max, eye.distanceTo(block.getLocation()) + 1e-3);
+        if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.ENTITY) {
             max = Math.min(max, eye.distanceTo(mc.hitResult.getLocation()) + 1e-3);
         }
         return OffGrid.pick(mc.level, eye, look, max);
