@@ -42,9 +42,11 @@ public abstract class GhostRenderMixin {
         // ghost-2: a faint skin, a see-through pale icy layer over it (blending toward pale blue-white is what drains
         // the skin's colour; a tint can only darken, so a bright skin stayed bright and almost solid), and a weak glow
         // of the skin so light pixels shine a little more than hair and eyes. Tuned on a mock-up (lime, Steve, Alex).
-        original.call(collector, model, state, pose, RenderTypes.entityTranslucent(skin), lit, overlay, ARGB.color(75, 185, 215, 255), uv, outline);
+        // ghost-3 (user: hair/wrists too dark): fainter skin and a flat icy glow instead of a skin-coloured one, so dark
+        // pixels (doubled by the hat/sleeve layers) are lifted as much as light ones; hair stays a little darker.
+        original.call(collector, model, state, pose, RenderTypes.entityTranslucent(skin), lit, overlay, ARGB.color(65, 185, 215, 255), uv, outline);
         original.call(collector, model, state, pose, RenderTypes.entityTranslucent(PALE), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(110, 200, 232, 255), uv, outline);
-        original.call(collector, model, state, pose, RenderTypes.eyes(skin), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(255, 20, 30, 50), uv, outline);
+        original.call(collector, model, state, pose, RenderTypes.eyes(PALE), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(255, 32, 40, 52), uv, outline);
         pose.popPose();
     }
 }
