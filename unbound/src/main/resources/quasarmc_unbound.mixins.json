@@ -18,12 +18,14 @@
     "OffGridBedRespawnMixin",
     "MoonNightsLevelMixin",
     "LivingEntityDeathLootInvoker",
-    "GhostNoPushMixin"
+    "GhostNoPushMixin",
+    "VoiceHurtSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "client": [
+    "client.SkinScreenVoiceMixin",
     "client.GhostRenderMixin",
     "client.GhostLegsMixin",
     "client.GhostLayersMixin",

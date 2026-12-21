@@ -45,6 +45,7 @@ public class QuasarUnbound {
         io.github.kriskreemurr.quasarmc.unbound.lapis.LapisBlocks.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.vigil.VigilBlocks.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.ghost.Ghosts.register(modEventBus);
+        io.github.kriskreemurr.quasarmc.unbound.voice.Voices.register(modEventBus);
         io.github.kriskreemurr.quasarmc.unbound.daycycle.DayCycle.register();
         io.github.kriskreemurr.quasarmc.unbound.daycycle.SleepRework.register();
         LOGGER.info("Quasar Unbound loaded");

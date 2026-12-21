@@ -17,6 +17,7 @@ public class QuasarUnboundClient {
     public QuasarUnboundClient(net.neoforged.bus.api.IEventBus modBus) {
         io.github.kriskreemurr.quasarmc.unbound.offgrid.client.OffGridClient.register(modBus);
         io.github.kriskreemurr.quasarmc.unbound.ghost.client.GhostClient.register();
+        io.github.kriskreemurr.quasarmc.unbound.voice.client.VoiceClient.register();
     }
 
     @SubscribeEvent

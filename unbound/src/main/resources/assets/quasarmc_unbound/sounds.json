@@ -23,5 +23,21 @@
         "attenuation_distance": 32
       }
     ]
+  },
+  "voice.steve.hurt": {
+    "subtitle": "subtitles.entity.player.hurt",
+    "sounds": [
+      {
+        "name": "quasarmc_unbound:voice/steve_hurt"
+      }
+    ]
+  },
+  "voice.alex.hurt": {
+    "subtitle": "subtitles.entity.player.hurt",
+    "sounds": [
+      {
+        "name": "quasarmc_unbound:voice/alex_hurt"
+      }
+    ]
   }
 }

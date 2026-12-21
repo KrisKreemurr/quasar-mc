@@ -126,5 +126,10 @@
   "block.quasarmc_unbound.vigil_ring_edge": "Vigil Ring Tile (Edge)",
   "block.quasarmc_unbound.vigil_eye": "Vigil Eye",
   "quasarmc_unbound.ghost.hint": "You are a ghost. Float into an awake Vigil Gate to return.",
-  "quasarmc_unbound.ghost.revived_gate": "%s stepped out of the Vigil"
+  "quasarmc_unbound.ghost.revived_gate": "%s stepped out of the Vigil",
+  "quasarmc_unbound.voice": "Voice",
+  "quasarmc_unbound.voice.auto": "Auto (from skin)",
+  "quasarmc_unbound.voice.steve": "Steve",
+  "quasarmc_unbound.voice.alex": "Alex",
+  "quasarmc_unbound.voice.vanilla": "Vanilla"
 }
