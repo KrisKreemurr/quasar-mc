@@ -24,6 +24,8 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(LivingEntityRenderer.class)
 public abstract class GhostRenderMixin {
+    private static final Identifier PALE = Identifier.fromNamespaceAndPath("quasarmc_unbound", "textures/vigil/white.png");
+
     @WrapOperation(
             method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V"))
@@ -37,8 +39,12 @@ public abstract class GhostRenderMixin {
         int lit = LightCoordsUtil.pack(Math.max(LightCoordsUtil.block(light), 9), LightCoordsUtil.sky(light));
         pose.pushPose();
         pose.translate(0f, (float) (-0.08 * Math.sin(a.ageInTicks * 0.09)) - 0.05f, 0f);
-        original.call(collector, model, state, pose, RenderTypes.entityTranslucent(skin), lit, overlay, ARGB.color(150, 205, 228, 255), uv, outline);
-        original.call(collector, model, state, pose, RenderTypes.eyes(skin), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(255, 78, 104, 130), uv, outline);
+        // ghost-2: a faint skin, a see-through pale icy layer over it (blending toward pale blue-white is what drains
+        // the skin's colour; a tint can only darken, so a bright skin stayed bright and almost solid), and a weak glow
+        // of the skin so light pixels shine a little more than hair and eyes. Tuned on a mock-up (lime, Steve, Alex).
+        original.call(collector, model, state, pose, RenderTypes.entityTranslucent(skin), lit, overlay, ARGB.color(75, 185, 215, 255), uv, outline);
+        original.call(collector, model, state, pose, RenderTypes.entityTranslucent(PALE), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(110, 200, 232, 255), uv, outline);
+        original.call(collector, model, state, pose, RenderTypes.eyes(skin), LightCoordsUtil.FULL_BRIGHT, overlay, ARGB.color(255, 20, 30, 50), uv, outline);
         pose.popPose();
     }
 }
